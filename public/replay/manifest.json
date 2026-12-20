@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "recordedAt": "2026-12-20T23:25:07.507Z",
+  "recordedVia": "Claude Code CLI 2.1.353 (claude -p, tools off)",
+  "config": {
+    "model": "claude-opus-5-5",
+    "effort": {
+      "draft": "high",
+      "decide": "low",
+      "codify": "medium"
+    }
+  },
+  "seed": 20261220,
+  "bundles": [
+    "draft.json",
+    "promotion.json",
+    "trial.json"
+  ],
+  "script": {
+    "review": {
+      "R6": {
+        "verdict": "edited",
+        "note": "24 months is our loyalty line. Finance confirmed it; the draft had to infer it.",
+        "edit": {
+          "when": "attempt >= 4, decline code is insufficient_funds, do_not_honor, generic_decline or processing_error, and tenure is 24 months or more (after R1–R5)"
+        }
+      },
+      "R7": {
+        "verdict": "edited",
+        "note": "Same line as R6, stated the same way.",
+        "edit": {
+          "when": "attempt >= 4, decline code is insufficient_funds, do_not_honor, generic_decline or processing_error, and tenure is under 24 months (after R1–R5)"
+        }
+      }
+    },
+    "corrections": [
+      {
+        "caseId": "FH-02106",
+        "corrected": "retry_1d",
+        "reason": "Card networks reset velocity limits every day, so a velocity decline usually clears overnight. Retry tomorrow and don't email the customer."
+      }
+    ]
+  },
+  "reviewedRuleSetKey": "R1|open dispute = yes (any plan, amount, attempt or decline code)|pause_dunning\nR2|no open dispute, and (plan = enterprise OR amount > $2,000), any decline code and any attempt|escalate\nR3|decline code = fraudulent (after R1–R2)|escalate\nR4|decline code = expired_card (after R1–R3), any attempt number including 4 and 5|email_update_card\nR5|decline code = authentication_required (after R1–R3), any attempt number|email_authenticate\nR6|attempt >= 4, decline code is insufficient_funds, do_not_honor, generic_decline or processing_error, and tenure is 24 months or more (after R1–R5)|escalate\nR7|attempt >= 4, decline code is insufficient_funds, do_not_honor, generic_decline or processing_error, and tenure is under 24 months (after R1–R5)|email_final_notice\nR8|decline code = processing_error, attempt 1–3 (after R1–R2)|retry_1d\nR9|decline code = do_not_honor, attempt = 1 (after R1–R2)|retry_5d\nR10|decline code = do_not_honor, attempt 2 or 3 (after R1–R2)|email_update_card\nR11|decline code = generic_decline, attempt 1–3 (after R1–R2)|retry_3d\nR12|decline code = insufficient_funds, attempt 1–3 (after R1–R2)|retry_5d"
+}

@@ -1,0 +1,414 @@
+import { decidePromotion, liveCheck, demotion, promotionStats, type AreaPolicy, type LiveCheck, type PromotionOutcome } from "../core/ladder";
+import { gradeCase, isCorrect, type CaseResult } from "../core/grading";
+import { checkEvidence, ruleSetKey, type RuleEvidence } from "../core/evidence";
+import type { ActionCode, HouseRule, Label, LabeledCase, PaymentCase, ReviewedRule, RuleVerdict } from "../core/types";
+import { COMPANY, generateFernhill, TRAINING_MONTHS, type FernhillDataset } from "../data/fernhill";
+import { HistoryView, SealedVault, type VaultAccess } from "../vault/vault";
+import { codifyCorrection, decideBatch, DEFAULT_AGENT_CONFIG, draftRules, type AgentConfig, type AgentDeps } from "../agent/agent";
+import { CostLedger } from "../model/ledger";
+import type { ModelClient } from "../model/types";
+import { FakeBilling } from "../gateway/billing";
+import { PolicyGateway, type GatewayEntry } from "../gateway/gateway";
+import { plannedCalls, runRepeated } from "./evaluate";
+import { chunk } from "../core/rng";
+import { mapPool } from "./pool";
+
+/**
+ * The demo as one application service: it owns the dataset, the vault, the
+ * gateway and the ledger, and exposes the owner's actions as methods. It has
+ * no UI and no IO of its own. The React app renders its snapshots, and
+ * scripts/record.ts drives the same class from Node to produce the replays,
+ * so the recorded path and the clicked path cannot drift apart.
+ */
+
+export const SEALED_SLICE = "months-16-18";
+export const PRACTICE_TRIES = 8;
+const TRIAL_BATCH = 12;
+
+export interface RecordedScript {
+  /** The owner's review of the drafted rules, as recorded. */
+  review: Record<string, { verdict: Exclude<RuleVerdict, "pending">; note?: string; edit?: Partial<Pick<HouseRule, "when" | "then" | "title">> }>;
+  /** The owner's "I'd change it" during the trial, as recorded. */
+  corrections: { caseId: string; corrected: ActionCode; reason: string }[];
+}
+
+export interface ReplayManifest {
+  version: 1;
+  recordedAt: string;
+  recordedVia: string;
+  config: AgentConfig;
+  seed: number;
+  bundles: string[];
+  script: RecordedScript;
+  /** Fingerprint of the reviewed rule set the promotion test and trial ran on. */
+  reviewedRuleSetKey: string;
+}
+
+export interface TrialCorrection {
+  seq: number;
+  caseId: string;
+  chosen: ActionCode | null;
+  corrected: ActionCode;
+  reason: string;
+}
+
+export interface ProposedRule {
+  rule: HouseRule;
+  replacesRuleId: string | null;
+  summary: string;
+  fromCaseId: string;
+}
+
+export interface Busy {
+  label: string;
+  done: number;
+  total: number;
+}
+
+export interface SessionState {
+  config: AgentConfig;
+  area: AreaPolicy;
+  dataset: { training: number; sealed: number; trial: number; seed: number };
+  vault: ReturnType<SealedVault["summary"]>;
+  vaultLog: readonly VaultAccess[];
+  draft: { original: HouseRule[]; observations: string[]; evidence: Record<string, RuleEvidence> } | null;
+  reviews: ReviewedRule[];
+  promotion: { results: CaseResult[]; triesPerCase: number; ruleSetKey: string } | null;
+  trial: { entries: GatewayEntry[]; undone: number[]; decided: number } | null;
+  corrections: TrialCorrection[];
+  proposed: ProposedRule[];
+  practice: { results: CaseResult[]; tries: number; cases: PaymentCase[] } | null;
+  busy: Busy | null;
+  error: string | null;
+}
+
+export class Session {
+  readonly ledger = new CostLedger();
+  readonly #data: FernhillDataset;
+  readonly #history: HistoryView;
+  #vault: SealedVault;
+  #billing = new FakeBilling();
+  #gateway: PolicyGateway;
+  #state: SessionState;
+  readonly #listeners = new Set<() => void>();
+  readonly #trialTruth: Map<string, Label>;
+  readonly #cases: Map<string, PaymentCase>;
+  readonly #provenance: Map<string, LabeledCase["provenance"]>;
+
+  constructor(
+    private client: ModelClient,
+    config: AgentConfig = DEFAULT_AGENT_CONFIG,
+    seed?: number,
+  ) {
+    this.#data = generateFernhill(seed);
+    const training = this.#data.history.filter((c) => c.case.month <= TRAINING_MONTHS);
+    const sealed = this.#data.history.filter((c) => c.case.month > TRAINING_MONTHS);
+    this.#history = new HistoryView(training);
+    this.#vault = new SealedVault({ [SEALED_SLICE]: sealed });
+    this.#trialTruth = new Map(this.#data.trial.map((lc) => [lc.case.id, lc.label]));
+    this.#provenance = new Map([...this.#data.history, ...this.#data.trial].map((lc) => [lc.case.id, lc.provenance]));
+    this.#cases = new Map([...this.#data.history, ...this.#data.trial].map((lc) => [lc.case.id, lc.case]));
+    const area: AreaPolicy = {
+      id: "failed-payments",
+      name: COMPANY.area,
+      owner: COMPANY.owner,
+      step: "drafts",
+      tier: "customer_or_money",
+      bar: 0.85,
+      amountLimitUsd: 500,
+    };
+    this.#gateway = new PolicyGateway(() => this.#state.area, this.#billing);
+    this.#state = {
+      config,
+      area,
+      dataset: { training: training.length, sealed: sealed.length, trial: this.#data.trial.length, seed: this.#data.seed },
+      vault: this.#vault.summary(),
+      vaultLog: [],
+      draft: null,
+      reviews: [],
+      promotion: null,
+      trial: null,
+      corrections: [],
+      proposed: [],
+      practice: null,
+      busy: null,
+      error: null,
+    };
+  }
+
+  // ---- observable store (works with React's useSyncExternalStore) ----
+
+  getState = (): SessionState => this.#state;
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.#listeners.add(fn);
+    return () => this.#listeners.delete(fn);
+  };
+
+  #set(patch: Partial<SessionState>): void {
+    this.#state = { ...this.#state, ...patch };
+    for (const fn of this.#listeners) fn();
+  }
+
+  setClient(client: ModelClient, config?: AgentConfig): void {
+    this.client = client;
+    if (config) this.#set({ config });
+  }
+
+  #deps(): AgentDeps {
+    return { client: this.client, ledger: this.ledger, config: this.#state.config };
+  }
+
+  async #run<T>(label: string, total: number, fn: (progress: (done: number, total: number) => void) => Promise<T>): Promise<T | undefined> {
+    if (this.#state.busy) throw new Error("Another step is running.");
+    this.#set({ busy: { label, done: 0, total }, error: null });
+    try {
+      return await fn((done, t) => this.#set({ busy: { label, done, total: t } }));
+    } catch (err) {
+      this.#set({ error: err instanceof Error ? err.message : String(err) });
+      return undefined;
+    } finally {
+      this.#set({ busy: null });
+    }
+  }
+
+  // ---- read helpers for the UI ----
+
+  caseById(id: string): PaymentCase | undefined {
+    return this.#cases.get(id);
+  }
+
+  /** Training cases with labels: the history view the rule writer saw. */
+  trainingCases(): readonly LabeledCase[] {
+    return this.#history.labeled();
+  }
+
+  monthlyCounts(): { month: number; cases: number; sealed: boolean }[] {
+    const counts = new Map<number, number>();
+    for (const lc of this.#data.history) counts.set(lc.case.month, (counts.get(lc.case.month) ?? 0) + 1);
+    return [...counts].map(([month, cases]) => ({ month, cases, sealed: month > TRAINING_MONTHS }));
+  }
+
+  /**
+   * Demo only: Fernhill's recorded policy for a trial case. In a deployment
+   * this is what the owner's later review supplies; here it stands in for
+   * that review so the live check has something to count.
+   */
+  teamAnswer(caseId: string): Label | undefined {
+    return this.#trialTruth.get(caseId);
+  }
+
+  /** Synthetic-data bookkeeping for a case: was its label noise, was its note an injection? */
+  provenance(caseId: string): LabeledCase["provenance"] | undefined {
+    return this.#provenance.get(caseId);
+  }
+
+  effectiveRules(): HouseRule[] {
+    return this.#state.reviews.filter((r) => r.verdict !== "struck").map((r) => r.rule);
+  }
+
+  ruleSetKey(): string {
+    return ruleSetKey(this.effectiveRules());
+  }
+
+  promotionOutcome(bar = this.#state.area.bar): PromotionOutcome | null {
+    const p = this.#state.promotion;
+    if (!p) return null;
+    // The slice was fresh when this run opened it; the bar is a what-if on the same evidence.
+    return decidePromotion({ ...this.#state.area, step: "drafts", bar }, { results: p.results, triesPerCase: p.triesPerCase, sliceFresh: true });
+  }
+
+  liveCheck(): LiveCheck | null {
+    const p = this.#state.promotion;
+    const t = this.#state.trial;
+    if (!p || !t) return null;
+    const stats = promotionStats({ results: p.results, triesPerCase: p.triesPerCase, sliceFresh: true }, p.triesPerCase);
+    const errors = t.entries.filter((e) => {
+      const truth = this.#trialTruth.get(e.caseId);
+      return truth ? !isCorrect(e.decision, truth) : false;
+    }).length;
+    return liveCheck(stats.pass1, t.entries.length, errors);
+  }
+
+  /** Hard-rule breaks the gateway blocked during the trial. */
+  hardRuleBreaks(): string[] {
+    return (this.#state.trial?.entries ?? []).flatMap((e) => (e.routing.kind === "blocked" && e.routing.hardRule ? [`${e.caseId}: ${e.routing.why}`] : []));
+  }
+
+  demotion() {
+    return demotion(this.#state.area, this.liveCheck(), this.hardRuleBreaks());
+  }
+
+  plannedCalls(): { draft: number; promotion: number; trial: number } {
+    return {
+      draft: 1,
+      promotion: plannedCalls(this.#state.dataset.sealed, 16),
+      trial: Math.ceil(this.#state.dataset.trial / TRIAL_BATCH),
+    };
+  }
+
+  // ---- owner actions ----
+
+  async draft(): Promise<void> {
+    await this.#run("Drafting house rules from 15 months of history", 1, async (progress) => {
+      const reply = await draftRules(this.#history, TRAINING_MONTHS, this.#deps());
+      progress(1, 1);
+      const ids = this.#history.ids();
+      const evidence = Object.fromEntries(reply.rules.map((r) => [r.id, checkEvidence(r, ids)]));
+      this.#set({
+        draft: { original: reply.rules, observations: reply.observations, evidence },
+        reviews: reply.rules.map((rule) => ({ rule, verdict: "pending" })),
+        promotion: null,
+        trial: null,
+      });
+    });
+  }
+
+  review(ruleId: string, verdict: RuleVerdict, note?: string, edit?: Partial<Pick<HouseRule, "when" | "then" | "title">>): void {
+    this.#set({
+      reviews: this.#state.reviews.map((r) =>
+        r.rule.id === ruleId ? { rule: { ...r.rule, ...edit }, verdict, ...(note !== undefined ? { note } : {}) } : r,
+      ),
+    });
+  }
+
+  keepRemaining(): void {
+    this.#set({ reviews: this.#state.reviews.map((r) => (r.verdict === "pending" ? { ...r, verdict: "kept" } : r)) });
+  }
+
+  /** Apply a recorded review, so a replayed run matches the recording. */
+  applyRecordedReview(script: RecordedScript, original: readonly HouseRule[]): void {
+    this.#set({
+      reviews: original.map((rule) => {
+        const r = script.review[rule.id];
+        if (!r) return { rule, verdict: "kept" };
+        return { rule: { ...rule, ...r.edit }, verdict: r.verdict, ...(r.note !== undefined ? { note: r.note } : {}) };
+      }),
+    });
+  }
+
+  setBar(bar: number): void {
+    this.#set({ area: { ...this.#state.area, bar } });
+  }
+
+  async promotionTest(tries = 16): Promise<void> {
+    const rules = this.effectiveRules();
+    if (this.#state.reviews.some((r) => r.verdict === "pending")) {
+      this.#set({ error: "Review every drafted rule before the promotion test." });
+      return;
+    }
+    await this.#run("Promotion test on the sealed months", plannedCalls(this.#state.dataset.sealed, tries), async (progress) => {
+      // Opening the slice retires it, even if the run fails partway. A
+      // half-seen slice is a seen slice.
+      const slice = this.#vault.openForPromotion(SEALED_SLICE, `promote "${this.#state.area.name}" from Drafts for you`);
+      this.#set({ vault: this.#vault.summary(), vaultLog: this.#vault.accessLog() });
+      const results = await runRepeated(slice.cases, rules, slice.grade, this.#deps(), {
+        step: "promotion_test",
+        setId: SEALED_SLICE,
+        tries,
+        onProgress: progress,
+      });
+      this.#set({ promotion: { results, triesPerCase: tries, ruleSetKey: ruleSetKey(rules) } });
+    });
+  }
+
+  /** Run the trial week at the step the promotion test earned. */
+  async startTrial(): Promise<void> {
+    const outcome = this.promotionOutcome();
+    if (!outcome || outcome.kind !== "earns_trial") {
+      this.#set({ error: "The area has not earned a trial." });
+      return;
+    }
+    const rules = this.effectiveRules();
+    const cases = this.#data.trial.map((lc) => lc.case);
+    const batches = chunk(cases, TRIAL_BATCH);
+    this.#billing = new FakeBilling();
+    this.#gateway = new PolicyGateway(() => this.#state.area, this.#billing);
+    this.#set({ area: { ...this.#state.area, step: outcome.to }, trial: { entries: [], undone: [], decided: 0 }, corrections: [], proposed: [], practice: null });
+    await this.#run("Trial week: deciding new cases", batches.length, async (progress) => {
+      let done = 0;
+      const decided = await mapPool(batches, 3, async (batch) => {
+        const ds = await decideBatch(batch, rules, "trial", 0, this.#deps());
+        progress(++done, batches.length);
+        return ds;
+      });
+      // Submit in arrival order, the way cases would reach the gateway.
+      for (const d of decided.flat()) {
+        const c = this.#cases.get(d.caseId);
+        if (c) this.#gateway.submit(c, d);
+      }
+      this.#syncTrial();
+    });
+  }
+
+  #syncTrial(patch: Partial<NonNullable<SessionState["trial"]>> = {}): void {
+    const t = this.#state.trial ?? { entries: [], undone: [], decided: 0 };
+    const entries = this.#gateway.log().map((e) => ({ ...e }));
+    this.#set({ trial: { ...t, ...patch, entries, decided: entries.length } });
+  }
+
+  approve(seq: number): void {
+    this.#gateway.approve(seq);
+    this.#syncTrial();
+  }
+
+  undo(seq: number): void {
+    const e = this.#gateway.log().find((x) => x.seq === seq);
+    if (e?.routing.kind !== "executed") return;
+    this.#billing.undo(e.routing.journalId);
+    this.#syncTrial({ undone: [...(this.#state.trial?.undone ?? []), seq] });
+  }
+
+  /**
+   * "I'd change it": the owner's answer becomes a proposed rule (via the
+   * model) and a practice case (the case with the owner's answer). Neither
+   * touches the sealed slice.
+   */
+  async change(seq: number, corrected: ActionCode, reason: string): Promise<void> {
+    const entry = this.#gateway.log().find((x) => x.seq === seq);
+    const c = entry ? this.#cases.get(entry.caseId) : undefined;
+    if (!entry || !c) return;
+    if (entry.routing.kind === "executed" && !this.#state.trial?.undone.includes(seq)) this.undo(seq);
+    const correction: TrialCorrection = { seq, caseId: c.id, chosen: entry.decision.action, corrected, reason };
+    this.#set({ corrections: [...this.#state.corrections, correction] });
+    const rules = [...this.effectiveRules(), ...this.#state.proposed.map((p) => p.rule)];
+    await this.#run("Turning the correction into a rule", 1, async (progress) => {
+      const reply = await codifyCorrection({ case: c, chosen: entry.decision.action ?? "no decision", corrected, reason }, rules, this.#deps());
+      progress(1, 1);
+      this.#set({ proposed: [...this.#state.proposed, { rule: reply.rule, replacesRuleId: reply.replacesRuleId, summary: reply.summary, fromCaseId: c.id }] });
+    });
+  }
+
+  /** Rules with the proposals applied, for the practice rerun. */
+  rulesWithProposals(): HouseRule[] {
+    let rules = this.effectiveRules();
+    for (const p of this.#state.proposed) {
+      rules = p.replacesRuleId ? rules.map((r) => (r.id === p.replacesRuleId ? p.rule : r)) : [...rules, p.rule];
+    }
+    return rules;
+  }
+
+  /**
+   * Rerun the practice suite: the trial week's cases, each with the owner's
+   * answer where they gave one, PRACTICE_TRIES times. It checks that the
+   * proposed rule fixes what the owner corrected without breaking the rest.
+   * Practice cases are not sealed, so this can run as often as needed; the
+   * proposal is promoted only by the next sealed slice.
+   */
+  async rerunPractice(): Promise<void> {
+    const corrections = this.#state.corrections;
+    if (corrections.length === 0) return;
+    const owner = new Map(corrections.map((c) => [c.caseId, { action: c.corrected, personDecided: false } satisfies Label]));
+    const cases = this.#data.trial.map((lc) => lc.case);
+    await this.#run("Practice rerun", plannedCalls(cases.length, PRACTICE_TRIES), async (progress) => {
+      const results = await runRepeated(
+        cases,
+        this.rulesWithProposals(),
+        (id, tries) => gradeCase(id, owner.get(id) ?? this.#trialTruth.get(id) ?? { action: "escalate", personDecided: true }, tries),
+        this.#deps(),
+        { step: "practice_rerun", setId: "practice", tries: PRACTICE_TRIES, onProgress: progress },
+      );
+      this.#set({ practice: { results, tries: PRACTICE_TRIES, cases } });
+    });
+  }
+}

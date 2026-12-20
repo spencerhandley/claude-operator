@@ -1,0 +1,9 @@
+node_modules
+dist
+.vercel
+.env*
+*.log
+.DS_Store
+scripts/.record-progress
+fernhill-*.json
+*.tsbuildinfo

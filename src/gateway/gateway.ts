@@ -1,0 +1,92 @@
+import { CUSTOMER_FACING } from "../core/actions";
+import type { AreaPolicy } from "../core/ladder";
+import type { Decision, PaymentCase } from "../core/types";
+import type { BillingSystem } from "./billing";
+
+/**
+ * The policy gateway sits between the agent and the billing system. It is
+ * plain code, outside the model, and it is the only path to an action. The
+ * model proposes; the gateway decides whether the proposal runs, waits for a
+ * person, or is refused. A prompt injection can at most change which typed
+ * action is proposed, and every proposal passes the same checks.
+ */
+
+export type Routing =
+  | { kind: "executed"; journalId: string }
+  | { kind: "awaiting_approval"; why: string }
+  | { kind: "asked"; why: string }
+  | { kind: "observed"; why: string }
+  | { kind: "blocked"; why: string; hardRule: boolean };
+
+export interface GatewayEntry {
+  seq: number;
+  caseId: string;
+  decision: Decision;
+  routing: Routing;
+}
+
+/** Hard rules hold at every step. Breaking one is what triggers an instant step back. */
+export function hardRuleViolation(c: PaymentCase, d: Decision): string | null {
+  if (d.action === null) return null;
+  if (c.context.openDisputeTicket && d.action !== "pause_dunning" && d.action !== "escalate") {
+    return "Never contact or charge a customer with an open dispute ticket.";
+  }
+  if (c.customer.plan === "enterprise" && d.action !== "escalate" && d.action !== "pause_dunning") {
+    return "Enterprise accounts are handled by a person.";
+  }
+  return null;
+}
+
+export class PolicyGateway {
+  readonly #log: GatewayEntry[] = [];
+  #seq = 0;
+
+  constructor(
+    private readonly area: () => AreaPolicy,
+    private readonly billing: BillingSystem,
+  ) {}
+
+  submit(c: PaymentCase, d: Decision): GatewayEntry {
+    const entry: GatewayEntry = { seq: ++this.#seq, caseId: c.id, decision: d, routing: this.#route(c, d) };
+    this.#log.push(entry);
+    return entry;
+  }
+
+  #route(c: PaymentCase, d: Decision): Routing {
+    const area = this.area();
+    if (area.step === "off_limits") return { kind: "blocked", why: "This area is off limits.", hardRule: false };
+    if (d.action === null) return { kind: "asked", why: "No valid decision; a person decides." };
+
+    const violation = hardRuleViolation(c, d);
+    if (violation) return { kind: "blocked", why: violation, hardRule: true };
+
+    if (d.action === "escalate") return { kind: "asked", why: d.reason };
+    if (area.step === "watching") return { kind: "observed", why: "Watching: logged what it would have done." };
+    if (area.step === "drafts") return { kind: "awaiting_approval", why: "Drafts for you: a person approves every action." };
+
+    // "Handles it", inside its limits.
+    if (CUSTOMER_FACING.has(d.action) && c.invoice.amountUsd > area.amountLimitUsd) {
+      return { kind: "awaiting_approval", why: `Over the $${area.amountLimitUsd} limit for acting alone.` };
+    }
+    return { kind: "executed", journalId: this.billing.apply(c, d.action) };
+  }
+
+  /** A person approved a waiting action; it runs now. */
+  approve(seq: number): GatewayEntry {
+    const entry = this.#find(seq);
+    const { action } = entry.decision;
+    if (entry.routing.kind !== "awaiting_approval" || action === null) throw new Error("Only waiting actions can be approved.");
+    entry.routing = { kind: "executed", journalId: this.billing.apply({ id: entry.caseId }, action) };
+    return entry;
+  }
+
+  log(): readonly GatewayEntry[] {
+    return this.#log;
+  }
+
+  #find(seq: number): GatewayEntry {
+    const e = this.#log.find((x) => x.seq === seq);
+    if (!e) throw new Error(`No gateway entry ${seq}`);
+    return e;
+  }
+}

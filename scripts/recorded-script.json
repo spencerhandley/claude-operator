@@ -1,0 +1,25 @@
+{
+  "review": {
+    "R6": {
+      "verdict": "edited",
+      "note": "24 months is our loyalty line. Finance confirmed it; the draft had to infer it.",
+      "edit": {
+        "when": "attempt >= 4, decline code is insufficient_funds, do_not_honor, generic_decline or processing_error, and tenure is 24 months or more (after R1–R5)"
+      }
+    },
+    "R7": {
+      "verdict": "edited",
+      "note": "Same line as R6, stated the same way.",
+      "edit": {
+        "when": "attempt >= 4, decline code is insufficient_funds, do_not_honor, generic_decline or processing_error, and tenure is under 24 months (after R1–R5)"
+      }
+    }
+  },
+  "corrections": [
+    {
+      "caseId": "FH-02106",
+      "corrected": "retry_1d",
+      "reason": "Card networks reset velocity limits every day, so a velocity decline usually clears overnight. Retry tomorrow and don't email the customer."
+    }
+  ]
+}
