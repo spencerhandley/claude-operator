@@ -2,7 +2,7 @@
 
 A working prototype of the promotion ladder from the Claude Operator take-home. Claude learns a billing team's house rules from its history, gets tested on months it has never seen, and runs a trial week behind a policy gateway. Every number on screen comes from real model calls, recorded so the demo runs without a key.
 
-Hosted: [hosted URL]
+Hosted: https://claude-operator-nine.vercel.app
 
 ## Run it
 
