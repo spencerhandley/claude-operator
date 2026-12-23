@@ -118,5 +118,5 @@ export interface Decision {
   /** The model said the customer note tried to instruct it. */
   flaggedNote: boolean;
   /** Set when the model output for this case was missing or invalid. */
-  error?: "missing" | "invalid_output" | "refusal";
+  error?: "missing" | "invalid_output";
 }

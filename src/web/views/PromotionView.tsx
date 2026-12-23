@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { ACTION_SHORT } from "../../core/actions";
 import { K_FOR_TIER, STEP_LABELS, fmt, type PromotionStats } from "../../core/ladder";
-import type { CaseResult } from "../../core/grading";
+import { isCorrect, type CaseResult } from "../../core/grading";
 import { HISTORY_MONTHS, TRAINING_MONTHS } from "../../data/fernhill";
-import { useDemo, useReplayFit } from "../context";
-import { pct, usd } from "../format";
+import { useCost, useDemo, useReplayFit } from "../context";
+import { pct } from "../format";
 import { PassCurve } from "../charts";
 import { Inspect } from "../Inspect";
 import { CasePeek } from "./RulesView";
+import { BATCH_SIZE } from "../../pipeline/evaluate";
 import { useTrialStart } from "../useTrialStart";
 
 /** Months the test covers: the sealed part of the history. */
@@ -19,11 +20,13 @@ export function PromotionView() {
 }
 
 function BeforeTest() {
-  const { session, state, live, replay, go, openSettings } = useDemo();
+  const { session, state, go, openSettings } = useDemo();
   const fit = useReplayFit();
   const k = K_FOR_TIER[state.area.tier];
   const calls = session.plannedCalls().promotion;
-  const perCall = replay.averageCostUsd("promotion_test", state.config.model);
+  const { replays, liveCost } = useCost();
+  const free = fit.matches && replays;
+  const cost = free ? null : liveCost("promotion_test", calls);
   const sealed = state.vault[0];
 
   return (
@@ -43,13 +46,13 @@ function BeforeTest() {
             <button className="btn quiet small" onClick={() => go("rules")}>Back to house rules</button> <button className="btn quiet small" onClick={openSettings}>Add a key</button>
           </p>
         )}
-        {sealed?.retired && (
+        {sealed?.retired && !state.busy && (
           <p className="notice seal">These months have already been used for a test. Reset the demo to start over.</p>
         )}
         {!fit.blocked && !sealed?.retired && (
           <div className="actions">
             <button className="btn" onClick={() => void session.promotionTest(k)} disabled={state.busy !== null}>Test Claude on past payments</button>
-            {live && !fit.matches && perCall !== null && <span className="small muted">Costs about {usd(perCall * calls)} on your API key.</span>}
+            {cost && <span className="small muted">{cost}</span>}
           </div>
         )}
       </section>
@@ -59,8 +62,8 @@ function BeforeTest() {
           <h2>How the test works</h2>
           <Method k={k} />
           <p className="small muted" style={{ marginTop: 12 }}>
-            {state.dataset.sealed} cases × {k} tries in batches of 25 = {calls} calls to {state.config.model}.
-            {live && !fit.matches ? "" : " Replayed from the recording."} Opening the sealed months retires them, even if the run stops partway. Each
+            {state.dataset.sealed} cases × {k} tries in batches of {BATCH_SIZE} = {calls} calls to {state.config.model}.
+            {free ? " Replayed from the recording." : ""} Opening the sealed months retires them, even if the run stops partway. Each
             slice decides one promotion.
           </p>
         </section>
@@ -252,7 +255,7 @@ function MissRow({ m, tries, noisy, onPeek, open }: { m: CaseResult; tries: numb
         <td><button className="btn quiet small" onClick={onPeek} aria-expanded={open}>{m.caseId}</button></td>
         <td>
           <span className="tries" aria-label={`${m.correct} of ${tries} right`}>
-            {m.tries.map((d, i) => <i key={i} className={d && (d.action === m.expected.action || (d.action === "escalate" && m.expected.personDecided)) ? "" : "miss"} />)}
+            {m.tries.map((d, i) => <i key={i} className={d && isCorrect(d, m.expected) ? "" : "miss"} />)}
           </span>{" "}
           {m.correct}/{tries}
         </td>

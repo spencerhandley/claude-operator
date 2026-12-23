@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { MIN_CITED_CASES, evidenceIsClean, type RuleEvidence } from "../../core/evidence";
 import { ACTION_CODES, type ReviewedRule } from "../../core/types";
 import { ACTION_SHORT, isActionCode } from "../../core/actions";
-import { useDemo } from "../context";
-import { int, usd } from "../format";
+import { useCost, useDemo } from "../context";
+import { int } from "../format";
 import { Inspect } from "../Inspect";
 import { ACTION_PLAIN, listOf, plainRule, recordedPlainRule } from "../plain";
 
 export function RulesView() {
-  const { session, state, live, manifest, replay, go, openSettings } = useDemo();
+  const { session, state, live, manifest, go, openSettings } = useDemo();
   const original = state.draft?.original ?? null;
   const pending = state.reviews.filter((r) => r.verdict === "pending").length;
-  const cost = replay.averageCostUsd("draft_rules", state.config.model);
+  const { replays, liveCost } = useCost();
+  const cost = replays ? null : liveCost("draft_rules", 1);
+  const fixed = session.testOpened();
 
   // The recorded rules load by themselves. With a key this is a paid call, so it waits for a click.
   useEffect(() => {
@@ -37,6 +39,7 @@ export function RulesView() {
   // Without a key, only the recorded set of rules has a test to replay.
   const offScript =
     !live &&
+    !fixed &&
     state.reviews.some((r) => r.verdict === "struck" || (r.verdict === "edited" && recordedPlainRule(r.rule) === null) || (r.verdict === "kept" && asked.includes(r.rule.id)));
 
   if (waiting) return null;
@@ -55,7 +58,7 @@ export function RulesView() {
       {!original && (
         <section className="actions">
           <button className="btn" onClick={() => void session.draft()} disabled={state.busy !== null}>{live ? "Write down our rules" : "Try again"}</button>
-          {live && cost !== null && <span className="small muted">Costs about {usd(cost)} on your API key.</span>}
+          {cost && <span className="small muted">{cost}</span>}
         </section>
       )}
 
@@ -76,6 +79,7 @@ export function RulesView() {
           )}
 
           <section>
+            {fixed && <p className="small muted">Fixed, because the test has already run. Reset the demo to change this.</p>}
             <ol className="rules">
               {state.reviews.map((r) => (
                 <RuleRow key={r.rule.id} reviewed={r} evidence={state.draft?.evidence[r.rule.id]} openEdit={question && asked.includes(r.rule.id) ? reopen : 0} />
@@ -105,7 +109,7 @@ export function RulesView() {
             <section>
               <p className="method">
                 One call to {state.config.model} at {state.config.effort.draft} effort, with all {int(state.dataset.training)} training cases in the prompt.
-                {live ? "" : " Replayed from the recording."} Each rule has to cite at least {MIN_CITED_CASES} of those cases. Open a rule's details to see
+                {replays ? " Replayed from the recording." : ""} Each rule has to cite at least {MIN_CITED_CASES} of those cases. Open a rule's details to see
                 its exact wording and the cases behind it.
               </p>
             </section>
@@ -206,7 +210,7 @@ function RuleRow({ reviewed, evidence, openEdit }: { reviewed: ReviewedRule; evi
       </div>
       <div className="actions" role="group" aria-label={plain.title}>
         <button className="btn quiet small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Details"}</button>
-        {verdict === "struck" ? (
+        {session.testOpened() ? null : verdict === "struck" ? (
           <button className="btn quiet small" onClick={() => session.review(rule.id, "pending")}>Put back</button>
         ) : (
           <button className="btn quiet small" onClick={startEdit} disabled={editing}>Change</button>
