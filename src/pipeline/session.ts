@@ -151,9 +151,9 @@ export class Session {
     for (const fn of this.#listeners) fn();
   }
 
-  setClient(client: ModelClient, config?: AgentConfig): void {
+  setClient(client: ModelClient, config: AgentConfig): void {
     this.client = client;
-    if (config) this.#set({ config });
+    this.#set({ config });
   }
 
   #deps(): AgentDeps {

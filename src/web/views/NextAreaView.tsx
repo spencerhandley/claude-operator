@@ -5,7 +5,7 @@ import { AreaTable } from "./AreaTable";
 import { Inspect } from "../Inspect";
 
 export function NextAreaView() {
-  const { setup, dispatch, go, reset } = useDemo();
+  const { state, setup, dispatch, go, reset } = useDemo();
   const { ranked, next } = rerank(setup);
   const settled = setup.week7.refundRule !== "open";
   const refundsNext = next?.area.id === REFUNDS;
@@ -55,7 +55,7 @@ export function NextAreaView() {
           <p>Refunds now go through the same steps: your limits, your house rules, a test on past work and a trial week.</p>
           <div className="actions">
             <button className="btn quiet" onClick={() => go("calls")}>See what the AI costs</button>
-            <button className="btn quiet" onClick={reset}>Start over</button>
+            <button className="btn quiet" onClick={reset} disabled={state.busy !== null}>Start over</button>
           </div>
         </section>
       )}
