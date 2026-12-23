@@ -75,7 +75,7 @@ export interface SessionState {
   draft: { original: HouseRule[]; observations: string[]; evidence: Record<string, RuleEvidence> } | null;
   reviews: ReviewedRule[];
   promotion: { results: CaseResult[]; triesPerCase: number; ruleSetKey: string } | null;
-  trial: { entries: GatewayEntry[]; undone: number[]; decided: number } | null;
+  trial: { entries: GatewayEntry[]; undone: number[]; decided: number; steppedBack: ReturnType<typeof demotion> } | null;
   corrections: TrialCorrection[];
   proposed: ProposedRule[];
   practice: { results: CaseResult[]; tries: number; cases: PaymentCase[] } | null;
@@ -246,8 +246,15 @@ export class Session {
     return (this.#state.trial?.entries ?? []).flatMap((e) => (e.routing.kind === "blocked" && e.routing.hardRule ? [`${e.caseId}: ${e.routing.why}`] : []));
   }
 
+  /** Why the trial put the area back at "Drafts for you", or null if it didn't. */
   demotion() {
-    return demotion(this.#state.area, this.liveCheck(), this.hardRuleBreaks());
+    return this.#state.trial?.steppedBack ?? null;
+  }
+
+  #stepBackIfNeeded(check: LiveCheck | null): void {
+    const { area, trial } = this.#state;
+    const steppedBack = demotion(area, check, this.hardRuleBreaks());
+    if (steppedBack && trial) this.#set({ area: { ...area, step: steppedBack.to }, trial: { ...trial, steppedBack } });
   }
 
   plannedCalls(): { draft: number; promotion: number; trial: number } {
@@ -342,7 +349,7 @@ export class Session {
     const batches = chunk(cases, TRIAL_BATCH);
     this.#billing = new FakeBilling();
     this.#gateway = new PolicyGateway(() => this.#state.area, this.#billing);
-    this.#set({ area: { ...this.#state.area, step: outcome.to }, trial: { entries: [], undone: [], decided: 0 }, corrections: [], proposed: [], practice: null });
+    this.#set({ area: { ...this.#state.area, step: outcome.to }, trial: { entries: [], undone: [], decided: 0, steppedBack: null }, corrections: [], proposed: [], practice: null });
     await this.#run("Trial week: deciding new cases", batches.length, async (progress) => {
       let done = 0;
       const decided = await mapPool(batches, 3, async (batch) => {
@@ -353,14 +360,23 @@ export class Session {
       // Submit in arrival order, the way cases would reach the gateway.
       for (const d of decided.flat()) {
         const c = this.#cases.get(d.caseId);
-        if (c) this.#gateway.submit(c, d);
+        if (!c) continue;
+        const { routing } = this.#gateway.submit(c, d);
+        // A hard-rule break ends acting alone from the next case on.
+        if (routing.kind === "blocked" && routing.hardRule) {
+          this.#syncTrial();
+          this.#stepBackIfNeeded(null);
+        }
       }
       this.#syncTrial();
+      // Live errors are counted once, over the whole week. Checking after every
+      // decision would step back a healthy agent far more than 5% of the time.
+      this.#stepBackIfNeeded(this.liveCheck());
     });
   }
 
   #syncTrial(patch: Partial<NonNullable<SessionState["trial"]>> = {}): void {
-    const t = this.#state.trial ?? { entries: [], undone: [], decided: 0 };
+    const t = this.#state.trial ?? { entries: [], undone: [], decided: 0, steppedBack: null };
     const entries = this.#gateway.log().map((e) => ({ ...e }));
     this.#set({ trial: { ...t, ...patch, entries, decided: entries.length } });
   }

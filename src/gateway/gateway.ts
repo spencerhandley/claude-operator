@@ -12,7 +12,7 @@ import type { BillingSystem } from "./billing";
  */
 
 export type Routing =
-  | { kind: "executed"; journalId: string }
+  | { kind: "executed"; journalId: string; approved?: true }
   | { kind: "awaiting_approval"; why: string }
   | { kind: "asked"; why: string }
   | { kind: "observed"; why: string }
@@ -78,7 +78,7 @@ export class PolicyGateway {
     const entry = this.#find(seq);
     const { action } = entry.decision;
     if (entry.routing.kind !== "awaiting_approval" || action === null) throw new Error("Only waiting actions can be approved.");
-    entry.routing = { kind: "executed", journalId: this.billing.apply({ id: entry.caseId }, action) };
+    entry.routing = { kind: "executed", journalId: this.billing.apply({ id: entry.caseId }, action), approved: true };
     return entry;
   }
 

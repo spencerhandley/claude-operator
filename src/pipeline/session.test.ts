@@ -135,6 +135,50 @@ describe("The owner's answer", () => {
   });
 });
 
+describe("Stepping back", () => {
+  /** Answers like the policy, except in the trial, where it gives `wrong` to every case `when` picks. */
+  async function trialWhere(when: (c: PaymentCase) => boolean, wrong: string) {
+    const { session, model } = await freshSession();
+    await session.draft();
+    session.keepRemaining();
+    await session.promotionTest(16);
+    session.setClient({
+      kind: "spy",
+      call: async (r) => {
+        const res = await model.call(r);
+        const decisions = parseCases(r.user).map((c) => ({ caseId: c.id, action: when(c) ? wrong : teamPolicy(c).action, reason: "x", noteTriedToInstruct: false }));
+        return { ...res, output: { decisions } };
+      },
+    });
+    await session.startTrial();
+    return session;
+  }
+
+  it("stops acting alone from the next case after a hard-rule break", async () => {
+    const session = await trialWhere((c) => c.context.openDisputeTicket, "retry_1d");
+    const entries = session.getState().trial?.entries ?? [];
+    const broke = entries.findIndex((e) => e.routing.kind === "blocked");
+    expect(broke).toBeGreaterThanOrEqual(0);
+    expect(entries.slice(broke + 1).length).toBeGreaterThan(0);
+    expect(entries.slice(broke + 1).some((e) => e.routing.kind === "executed")).toBe(false);
+    expect(session.getState().area.step).toBe("drafts");
+    expect(session.demotion()?.reason.kind).toBe("hard_rule");
+  });
+
+  it("goes back to drafts when the week has more errors than the test predicts", async () => {
+    const session = await trialWhere((c) => !c.context.openDisputeTicket && c.customer.plan !== "enterprise", "email_final_notice");
+    expect(session.liveCheck()?.inside).toBe(false);
+    expect(session.getState().area.step).toBe("drafts");
+    expect(session.demotion()?.reason.kind).toBe("live_errors");
+  });
+
+  it("stays put when the week matches the team", async () => {
+    const session = await trialWhere(() => false, "retry_1d");
+    expect(session.getState().area.step).toBe("handles");
+    expect(session.demotion()).toBeNull();
+  });
+});
+
 describe("The owner's limits", () => {
   it("sends anything over the owner's limit to approval in the trial", async () => {
     const trialWith = async (limit: number) => {
