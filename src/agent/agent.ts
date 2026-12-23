@@ -33,8 +33,7 @@ async function ask<S extends z.ZodType>(deps: AgentDeps, schema: S, req: Omit<Mo
   return schema.parse(res.output);
 }
 
-/** Request builders are exported so the UI can count calls before running. */
-export function draftRulesRequest(history: HistoryView, months: number, effort: Effort): Omit<ModelRequest, "model" | "jsonSchema"> {
+function draftRulesRequest(history: HistoryView, months: number, effort: Effort): Omit<ModelRequest, "model" | "jsonSchema"> {
   return {
     step: "draft_rules",
     effort,

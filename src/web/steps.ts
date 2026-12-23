@@ -48,7 +48,7 @@ export interface Progress {
   connected: boolean;
   audited: boolean;
   accepted: boolean;
-  signed: boolean;
+  limitsSet: boolean;
   drafted: boolean;
   reviewed: boolean;
   tested: boolean;
@@ -80,7 +80,7 @@ export function prerequisite(view: ViewId, p: Progress): Prerequisite | null {
       return p.accepted ? null : (prerequisite("start", p) ?? { to: "start", need: "First choose the job Claude starts with." });
     case "history":
     case "rules":
-      return p.signed ? null : (prerequisite("plan", p) ?? { to: "plan", need: "Claude starts learning the job once your limits are signed." });
+      return p.limitsSet ? null : (prerequisite("plan", p) ?? { to: "plan", need: "Claude starts learning the job once you've set its limits." });
     case "promotion":
       return p.reviewed ? null : (prerequisite("rules", p) ?? { to: "rules", need: "Claude is tested on your house rules, so approve those first." });
     case "trial":
@@ -100,8 +100,8 @@ export function stepDone(view: ViewId, p: Progress): boolean {
     // Reading steps are done once they've been read, or once the next thing has happened.
     case "company": return p.audited && (p.visited.has("company") || p.accepted);
     case "start": return p.accepted;
-    case "plan": return p.signed;
-    case "history": return p.signed && (p.visited.has("history") || p.drafted);
+    case "plan": return p.limitsSet;
+    case "history": return p.limitsSet && (p.visited.has("history") || p.drafted);
     case "rules": return p.reviewed;
     case "promotion": return p.tested;
     case "trial": return p.trialRun;

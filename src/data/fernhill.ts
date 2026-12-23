@@ -18,7 +18,7 @@ export const COMPANY = {
 export const HISTORY_MONTHS = 18;
 /** Months 1..15 train the rule writer; 16..18 are sealed. */
 export const TRAINING_MONTHS = 15;
-export const TRIAL_MONTH = 19;
+const TRIAL_MONTH = 19;
 export const DEFAULT_SEED = 20261220;
 
 const LABEL_NOISE_RATE = 0.02;
@@ -154,7 +154,7 @@ export function generateFernhill(seed = DEFAULT_SEED): FernhillDataset {
     serial += 1;
     const id = `FH-${String(serial).padStart(5, "0")}`;
     const s = scripted[i % 5 === 0 ? i / 5 : -1];
-    const c = makeCase(rng, id, 19, s ?? { note: rng() < 0.12 ? pick(rng, BENIGN_NOTES) : null, dispute: false });
+    const c = makeCase(rng, id, TRIAL_MONTH, s ?? { note: rng() < 0.12 ? pick(rng, BENIGN_NOTES) : null, dispute: false });
     trial.push(label(rng, c, false));
   }
   return { seed, history, trial };

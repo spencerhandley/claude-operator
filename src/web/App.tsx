@@ -20,7 +20,7 @@ import { PlanView } from "./views/PlanView";
 import { WeekSevenView } from "./views/WeekSevenView";
 import { NextAreaView } from "./views/NextAreaView";
 import { SettingsDrawer } from "./SettingsDrawer";
-import { auditDone, canAudit, INITIAL_SETUP, planSigned, setupReducer } from "./setup";
+import { auditDone, canAudit, INITIAL_SETUP, setupReducer } from "./setup";
 import { GROUPS, isView, ORDER, prerequisite, stepDone, stepNumber, stepTitle, type Progress, type StepItem } from "./steps";
 import { Gate } from "./views/Gate";
 import { dollars } from "./plain";
@@ -45,7 +45,6 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   const session = useMemo(
     () => new Session(replay, { ...baseConfig, model: settings.model }, manifest?.seed),
     // A new session only on reset; settings changes swap the client in place.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [generation],
   );
   const [view, setView] = useState<ViewId>(viewFromUrl);
@@ -94,7 +93,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
     connected: canAudit(setup),
     audited: auditDone(setup),
     accepted: setup.accepted,
-    signed: planSigned(setup),
+    limitsSet: setup.limitsSet,
     drafted: state.draft !== null,
     reviewed: state.reviews.length > 0 && state.reviews.every((r) => r.verdict !== "pending"),
     tested: state.promotion !== null,
@@ -110,13 +109,13 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
     if (open) setVisited((v) => (v.has(view) ? v : new Set(v).add(view)));
   }, [view, open]);
 
-  // The signed plan is what the test and the gateway enforce.
+  // The owner's limits are what the test and the gateway enforce.
   const underway = state.promotion !== null || state.trial !== null;
   useEffect(() => {
-    if (!progress.signed || underway) return;
+    if (!progress.limitsSet || underway) return;
     session.setBar(setup.bar);
     session.setAmountLimit(setup.amountLimitUsd);
-  }, [progress.signed, underway, session, setup.bar, setup.amountLimitUsd]);
+  }, [progress.limitsSet, underway, session, setup.bar, setup.amountLimitUsd]);
 
   /** Fill in every step before this one with the recorded answers. Never runs with a key, because then it would cost money. */
   const catchUp = async (to: ViewId) => {
@@ -233,7 +232,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
           {open && note && (
             <p className="sim-bar">
               {note}{" "}
-              {view === "connect" && !progress.signed && (
+              {view === "connect" && !progress.limitsSet && (
                 <button className="link" onClick={() => { void catchUp("history"); go("history"); }}>Skip setup and see Claude work</button>
               )}
             </p>

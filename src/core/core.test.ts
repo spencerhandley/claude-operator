@@ -6,7 +6,7 @@ import { checkEvidence, evidenceIsClean } from "./evidence";
 import { chunk, mulberry32, shuffled } from "./rng";
 
 describe("stats", () => {
-  it("matches the proposal's worked example: 48 of 50 has a Wilson lower bound near 0.86", () => {
+  it("matches the proposal's worked example: 48 of 50 has a Wilson lower bound of about 0.87", () => {
     expect(wilsonLowerBound(48, 50)).toBeCloseTo(0.8654, 3);
   });
 

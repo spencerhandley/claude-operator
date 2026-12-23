@@ -227,10 +227,12 @@ table.grid td.num, table.grid th.num { text-align: right; }
 .tries i.miss { background: var(--stop-mark); }
 
 .tag { display: inline-block; font-size: 12px; font-weight: 500; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
-.tag.executed { background: var(--ok-soft); color: var(--ok); }
-.tag.awaiting_approval, .tag.asked { background: var(--wait-soft); color: var(--wait); }
+.gap-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.gap-choice .btn { white-space: nowrap; }
+.tag.executed, .tag.fixed { background: var(--ok-soft); color: var(--ok); }
+.tag.awaiting_approval, .tag.asked, .tag.fixing { background: var(--wait-soft); color: var(--wait); }
 .tag.blocked { background: var(--stop-soft); color: var(--stop); }
-.tag.observed, .tag.undone { background: var(--fill); color: var(--ink-2); }
+.tag.observed, .tag.undone, .tag.declined, .tag.sent { background: var(--fill); color: var(--ink-2); }
 .tag.seal { background: var(--seal-soft); color: var(--seal); }
 
 .change-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-width: 62ch; }
@@ -307,11 +309,6 @@ table.grid td.num, table.grid th.num { text-align: right; }
 .reasons p { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
 
 .limits { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-.signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.signature { border: 1px dashed var(--rule-strong); border-radius: var(--radius-m); padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-height: 104px; }
-.signature.signed { border: 1px solid var(--rule); background: var(--card); box-shadow: var(--shadow-sm); }
-.signed-name { font-family: "Snell Roundhand", "Segoe Script", cursive; font-size: 26px; margin-top: auto; }
-
 /* ---- week 7 ---- */
 .slack { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--shadow-sm); overflow: hidden; }
 .slack-head { display: flex; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--rule); }
@@ -345,7 +342,7 @@ table.grid td.num, table.grid th.num { text-align: right; }
   .connector-row > span.small:empty { display: none; }
   .connector-row > .btn { grid-column: 3; grid-row: 1; }
   .connector-row > span.small { grid-column: 2 / -1; grid-row: 2; }
-  .stages, .reasons, .limits, .signatures { grid-template-columns: 1fr; }
+  .stages, .reasons, .limits { grid-template-columns: 1fr; }
   .team-row { grid-template-columns: 1fr auto; }
   .team-row .lanes, .team-row > .muted { grid-column: 1 / -1; grid-row: 2; }
   .audit-log li, .access { grid-template-columns: 1fr; gap: 0; }

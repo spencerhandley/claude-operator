@@ -25,11 +25,6 @@ export function wilsonLowerBound(successes: number, n: number, z = Z95): number 
   return Math.max(0, (center - margin) / (1 + z2 / n));
 }
 
-export function wilsonUpperBound(successes: number, n: number, z = Z95): number {
-  if (n <= 0) return 1;
-  return 1 - wilsonLowerBound(n - successes, n, z);
-}
-
 function binomial(n: number, k: number): number {
   if (k < 0 || k > n) return 0;
   let r = 1;

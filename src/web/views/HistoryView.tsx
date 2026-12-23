@@ -61,7 +61,7 @@ export function HistoryView() {
         <section>
           <div className="section-head">
             <h2>Failed payments per month</h2>
-            <span className={`tag ${sealed?.retired ? "seal" : "seal"}`}>{sealed?.retired ? "Sealed slice used" : "Sealed slice unread"}</span>
+            <span className="tag seal">{sealed?.retired ? "Sealed slice used" : "Sealed slice unread"}</span>
           </div>
           <HistoryChart months={months} opened={sealed?.retired ?? false} />
           <p className="small muted" style={{ marginTop: 8 }}>

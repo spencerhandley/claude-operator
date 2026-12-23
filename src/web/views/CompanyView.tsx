@@ -4,6 +4,7 @@ import { useDemo } from "../context";
 import { connectedSet } from "../setup";
 import { int } from "../format";
 import { Inspect } from "../Inspect";
+import { GapChoice, SecurityGaps } from "../SecurityGaps";
 
 const LANE_PLAIN: Record<Lane, string> = {
   own: "Routine work with clear rules, such as failed payments.",
@@ -13,7 +14,7 @@ const LANE_PLAIN: Record<Lane, string> = {
 };
 
 export function CompanyView() {
-  const { setup, dispatch, go } = useDemo();
+  const { setup, go } = useDemo();
   const [open, setOpen] = useState<string | null>("finance");
   const connected = connectedSet(setup);
 
@@ -23,6 +24,7 @@ export function CompanyView() {
   const widest = Math.max(...TEAMS.map((t) => t.people));
   const findings = SECURITY_FINDINGS.filter((f) => connected.has(f.source));
   const urgent = findings.filter((f) => f.reach === "Anyone on the internet");
+  const undecided = urgent.some((f) => !setup.gaps[f.id]);
   const codeRead = connected.has("github");
 
   return (
@@ -48,25 +50,16 @@ export function CompanyView() {
 
       {urgent.length > 0 && (
         <section>
-          <div className="section-head"><h2>{urgent.length === 1 ? "One security gap to fix soon" : `${urgent.length} security gaps to fix soon`}</h2></div>
-          <ul className="plain-list">
-            {urgent.map((f) => <li key={f.id}><div><strong>{f.title}</strong><p>{f.detail}</p></div></li>)}
-          </ul>
-          <div className="actions" style={{ marginTop: 14 }}>
-            {setup.gapsSent ? (
-              <span role="status">Sent to engineering. Claude hasn't touched them.</span>
-            ) : (
-              <>
-                <button className="btn quiet" onClick={() => dispatch({ type: "send_gaps" })}>Send {urgent.length === 1 ? "this" : "these"} to engineering</button>
-                {findings.length > urgent.length && <span className="small muted">{findings.length - urgent.length} less urgent {findings.length - urgent.length === 1 ? "one is" : "ones are"} in the details below.</span>}
-              </>
-            )}
-          </div>
+          <h2>{urgent.length === 1 ? "One security gap to fix soon" : `${urgent.length} security gaps to fix soon`}</h2>
+          <SecurityGaps findings={urgent} />
+          {findings.length > urgent.length && (
+            <p className="small muted" style={{ marginTop: 12 }}>{findings.length - urgent.length} less urgent {findings.length - urgent.length === 1 ? "one is" : "ones are"} in the details below, where you can fix or send each one.</p>
+          )}
         </section>
       )}
 
       <section className="actions">
-        <button className="btn" onClick={() => go("start")}>See where Claude would start</button>
+        <button className={undecided ? "btn quiet" : "btn"} onClick={() => go("start")}>See where Claude would start</button>
       </section>
 
       <Inspect label="Inspect the hours and security checks">
@@ -82,18 +75,20 @@ export function CompanyView() {
         <section>
           <div className="section-head"><h2>Every security finding</h2><span className="small muted">Ranked by who could reach it</span></div>
           <table className="grid">
-            <thead><tr><th>Finding</th><th>Who could reach it</th><th>Seen in</th></tr></thead>
+            <thead><tr><th>Finding</th><th>Who could reach it</th><th>Seen in</th><th>Status</th></tr></thead>
             <tbody>
               {findings.map((f) => (
                 <tr key={f.id}>
-                  <td><strong>{f.title}</strong><div className="small muted">{f.technical}</div></td>
+                  <td><strong>{f.title}</strong><div className="small muted">{f.technical}</div>{setup.gaps[f.id] === "fixed" && <div className="small">{f.fixed}</div>}</td>
                   <td>{f.reach}</td>
                   <td>{connectorName(f.source)}</td>
+                  <td><GapChoice finding={f} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p className="small muted" style={{ marginTop: 8 }}>
+            Fixing a gap lets Claude change that one thing and nothing else.{" "}
             {codeRead
               ? "Checked and clean: no database table can be read without a login."
               : "GitHub isn't connected, so the code, storage and leaked-key checks didn't run."}

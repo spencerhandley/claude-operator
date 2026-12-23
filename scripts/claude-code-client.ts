@@ -7,7 +7,7 @@ import type { ModelClient, ModelRequest, ModelResponse } from "../src/model/type
  * subscription. The request is the same one the browser sends; only the
  * transport differs:
  *
- *  - The CLI wraps the system prompt in its own small harness (about 1,100
+ *  - The CLI wraps the system prompt in its own small harness (about 600
  *    tokens), which shows up in the recorded input counts.
  *  - `--json-schema` constrains the reply the way output_config.format does.
  *  - Tools, MCP servers, slash commands and local settings are all off, so

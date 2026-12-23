@@ -81,7 +81,7 @@ export function promotionStats(evidence: PromotionEvidence, k: number): Promotio
   };
 }
 
-export function nextStep(step: Step): Step | null {
+function nextStep(step: Step): Step | null {
   const i = CLIMB.indexOf(step);
   if (i < 0 || i === CLIMB.length - 1) return null;
   return CLIMB[i + 1] ?? null;
@@ -89,7 +89,7 @@ export function nextStep(step: Step): Step | null {
 
 /**
  * The promotion rule, as a pure function so it can be read, tested and
- * signed. Passing earns a trial at the next step, not the step itself: the
+ * agreed to. Passing earns a trial at the next step, not the step itself: the
  * owner's yes and a live check during the trial come after.
  */
 export function decidePromotion(area: AreaPolicy, evidence: PromotionEvidence): PromotionOutcome {

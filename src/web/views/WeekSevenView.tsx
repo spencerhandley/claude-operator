@@ -18,7 +18,7 @@ export function WeekSevenView() {
   const check = stats ? liveCheck(stats.pass1, WEEK_SEVEN.handled, WEEK_SEVEN.corrections) : null;
   const dana = COMPANY.owner.split(" ")[0];
   const proposed = state.proposed[0];
-  // Split by the signed limit, using the invoice sizes in the training history.
+  // Split by the owner's limit, using the invoice sizes in the training history.
   const eligible = session.trainingCases().filter((c) => c.label.action !== "escalate" && c.case.customer.plan !== "enterprise");
   const within = eligible.filter((c) => c.case.invoice.amountUsd <= state.area.amountLimitUsd).length / eligible.length;
   const alone = Math.round(WEEK_SEVEN.handled * within);
@@ -30,7 +30,7 @@ export function WeekSevenView() {
       <header className="page-head">
         <h1>Your Monday update from Claude</h1>
         <p>
-          It's seven weeks since you signed, and Claude has been handling failed payments for the last {WEEK_SEVEN.weeks}. You get one message a week, plus one
+          It's seven weeks since you set Claude's limits, and Claude has been handling failed payments for the last {WEEK_SEVEN.weeks}. You get one message a week, plus one
           whenever it needs you.
         </p>
       </header>
