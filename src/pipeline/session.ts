@@ -275,6 +275,10 @@ export class Session {
 
   // ---- owner actions ----
 
+  clearError(): void {
+    if (this.#state.error !== null) this.#set({ error: null });
+  }
+
   async draft(): Promise<void> {
     await this.#run("Drafting house rules from 15 months of history", 1, async (progress) => {
       const reply = await draftRules(this.#history, TRAINING_MONTHS, this.#deps());
@@ -412,23 +416,25 @@ export class Session {
    * model) and a practice case (the case with the owner's answer). Neither
    * touches the sealed slice. Claude's own choice is taken back: undone if it
    * ran, dropped if it was waiting. The owner deals with this one payment; the
-   * rule covers the next one. The correction is saved with its rule, so if the
-   * model call fails the owner can send the same answer again.
+   * rule covers the next one. If the model call fails nothing changes, so the
+   * owner can answer again.
    */
   async change(seq: number, corrected: ActionCode, reason: string): Promise<void> {
     const entry = this.#gateway.log().find((x) => x.seq === seq);
     const c = entry ? this.#cases.get(entry.caseId) : undefined;
     if (!entry || !c || this.#state.busy) return;
-    if (entry.routing.kind === "executed" && !this.#state.trial?.undone.includes(seq)) this.undo(seq);
-    if (entry.routing.kind === "awaiting_approval") {
-      this.#gateway.decline(seq);
-      this.#syncTrial();
-    }
     const correction: TrialCorrection = { seq, caseId: c.id, chosen: entry.decision.action, corrected, reason };
     const rules = [...this.effectiveRules(), ...this.#state.proposed.map((p) => p.rule)];
     await this.#run("Turning the correction into a rule", 1, async (progress) => {
       const reply = await codifyCorrection({ case: c, chosen: entry.decision.action ?? "no decision", corrected, reason }, rules, this.#deps());
       progress(1, 1);
+      // Read again: the owner may have approved or undone it while Claude was writing.
+      const now = this.#gateway.log().find((x) => x.seq === seq)?.routing.kind;
+      if (now === "executed" && !this.#state.trial?.undone.includes(seq)) this.undo(seq);
+      if (now === "awaiting_approval") {
+        this.#gateway.decline(seq);
+        this.#syncTrial();
+      }
       this.#set({
         corrections: [...this.#state.corrections, correction],
         proposed: [...this.#state.proposed, { rule: reply.rule, replacesRuleId: reply.replacesRuleId, summary: reply.summary, fromCaseId: c.id }],

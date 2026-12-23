@@ -67,6 +67,8 @@ a { color: var(--link); text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Focus moves here on each new step. It isn't a control, so it needs no ring. */
+main:focus { outline: none; }
 
 /* ---- top bar ---- */
 .topbar {
@@ -323,7 +325,7 @@ table.grid td.num, table.grid th.num { text-align: right; }
   .topbar .actions { margin-left: auto; flex-wrap: nowrap; gap: 6px; }
   .topbar .btn { white-space: nowrap; }
   .wordmark { font-size: 18px; }
-  .app { grid-template-columns: minmax(0, 1fr); }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .spine { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--rule); }
   .steps small { display: none; }
   .brand { display: none; }
@@ -331,7 +333,6 @@ table.grid td.num, table.grid th.num { text-align: right; }
   .nav-body { display: none; }
   .nav-body.open { display: block; }
   .steps button { padding-block: 8px; }
-  .up-next { grid-column: 3; grid-row: 1; }
   main { padding: 28px 18px 60px; }
   h1 { font-size: 29px; }
   table.grid { display: block; overflow-x: auto; }
@@ -342,6 +343,7 @@ table.grid td.num, table.grid th.num { text-align: right; }
   .connector-row > span.small:empty { display: none; }
   .connector-row > .btn { grid-column: 3; grid-row: 1; }
   .connector-row > span.small { grid-column: 2 / -1; grid-row: 2; }
+  .connector-row > span.up-next { grid-column: 3; grid-row: 1; }
   .stages, .reasons, .limits { grid-template-columns: 1fr; }
   .team-row { grid-template-columns: 1fr auto; }
   .team-row .lanes, .team-row > .muted { grid-column: 1 / -1; grid-row: 2; }

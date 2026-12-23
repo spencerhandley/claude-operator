@@ -7,6 +7,9 @@ export function SettingsDrawer({ settings, onSave, onClose }: { settings: Settin
   const { manifest } = useDemo();
   const [draft, setDraft] = useState(settings);
   const key = useRef<HTMLInputElement>(null);
+  const drawer = useRef<HTMLDivElement>(null);
+  const recordedModel = manifest?.config.model ?? "claude-opus-5-5";
+  const noKey = draft.apiKey.length === 0;
   // Focus moves in once and goes back when the drawer closes.
   useEffect(() => {
     const before = document.activeElement;
@@ -16,13 +19,22 @@ export function SettingsDrawer({ settings, onSave, onClose }: { settings: Settin
     };
   }, []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key !== "Tab") return;
+      // Keep Tab inside while the drawer covers the page.
+      const stops = [...(drawer.current?.querySelectorAll<HTMLElement>("input, select, button, summary") ?? [])].filter((el) => !el.matches(":disabled") && el.checkVisibility());
+      const edge = e.shiftKey ? stops[0] : stops.at(-1);
+      if (document.activeElement !== edge && drawer.current?.contains(document.activeElement)) return;
+      e.preventDefault();
+      (e.shiftKey ? stops.at(-1) : stops[0])?.focus();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
     <div className="drawer-backdrop" onClick={onClose}>
-      <div className="drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
+      <div ref={drawer} className="drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="settings-title">Settings</h2>
         <p>
           The demo works without any setup. It plays back answers Claude gave on{" "}
@@ -38,10 +50,10 @@ export function SettingsDrawer({ settings, onSave, onClose }: { settings: Settin
           <summary>Advanced</summary>
         <div className="field">
           <label htmlFor="model">Model</label>
-          <select id="model" value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.target.value as ModelId })}>
+          <select id="model" value={noKey ? recordedModel : draft.model} disabled={noKey} onChange={(e) => setDraft({ ...draft, model: e.target.value as ModelId })}>
             {MODELS.map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-          <span className="hint">The recordings used {manifest?.config.model ?? "claude-opus-5-5"}. Any other model runs every step live.</span>
+          <span className="hint">The recordings used {recordedModel}. {noKey ? "Add a key to choose another model." : "Any other model runs every step live."}</span>
         </div>
         <label className="check">
           <input type="checkbox" checked={draft.reuseRecorded} onChange={(e) => setDraft({ ...draft, reuseRecorded: e.target.checked })} />

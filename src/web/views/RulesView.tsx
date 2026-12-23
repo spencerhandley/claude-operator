@@ -50,7 +50,9 @@ export function RulesView() {
         <h1>{original ? "Here's how Claude thinks you handle failed payments" : "What has Claude learned?"}</h1>
         <p>
           {original
-            ? "Claude worked these rules out from what your team did. Change anything that's wrong. It will only follow the rules you approve."
+            ? fixed
+              ? "Claude was tested on these rules, so they stay as they are. To change one, reset the demo and start again."
+              : "Claude worked these rules out from what your team did. Change anything that's wrong. It will only follow the rules you approve."
             : `Claude will read all ${int(state.dataset.training)} past payments and write down the rules your team seems to follow, in plain words. Then you check them.`}
         </p>
       </header>
@@ -79,7 +81,6 @@ export function RulesView() {
           )}
 
           <section>
-            {fixed && <p className="small muted">Fixed, because the test has already run. Reset the demo to change this.</p>}
             <ol className="rules">
               {state.reviews.map((r) => (
                 <RuleRow key={r.rule.id} reviewed={r} evidence={state.draft?.evidence[r.rule.id]} openEdit={question && asked.includes(r.rule.id) ? reopen : 0} />
@@ -100,7 +101,7 @@ export function RulesView() {
 
           <section className="actions">
             <button className="btn" onClick={() => { session.keepRemaining(); go("promotion"); }} disabled={question}>
-              {pending > 0 ? "These rules look right" : "Continue to the test"}
+              {fixed ? "See the test" : pending > 0 ? "These rules look right" : "Continue to the test"}
             </button>
             <span className="small muted">{question ? "Answer Claude's question first." : pending > 0 ? "Next, we test Claude on them." : ""}</span>
           </section>
@@ -164,7 +165,7 @@ function RuleRow({ reviewed, evidence, openEdit }: { reviewed: ReviewedRule; evi
         </div>
         {!clean && <p className="small" style={{ color: "var(--wait)" }}>Claude couldn't back this one up with enough past payments. Check it closely.</p>}
         {VERDICT_TAG[verdict] && <span className={`tag ${verdict === "struck" ? "undone" : "executed"}`}>{VERDICT_TAG[verdict]}</span>}
-        {editing && (
+        {editing && !session.testOpened() && (
           <div className="edit-form">
             <label className="small muted" htmlFor={`${rule.id}-when`}>When should this happen? This is Claude's exact wording.</label>
             <textarea id={`${rule.id}-when`} rows={2} value={when} onChange={(e) => setWhen(e.target.value)} />

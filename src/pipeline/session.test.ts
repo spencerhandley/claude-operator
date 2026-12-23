@@ -160,7 +160,7 @@ describe("When a model call fails", () => {
     await session.change(ran.seq, "escalate", "I'll call them.");
     expect(session.getState().corrections).toHaveLength(0);
     // Claude's own choice is taken back either way.
-    expect(session.getState().trial?.undone).toEqual([ran.seq]);
+    expect(session.getState().trial?.undone).toEqual([]);
     model.down = false;
     await session.change(ran.seq, "escalate", "I'll call them.");
     expect(session.getState()).toMatchObject({ error: null, corrections: [{ seq: ran.seq }], proposed: [{ fromCaseId: ran.caseId }] });
@@ -193,6 +193,28 @@ describe("The owner's answer", () => {
     await session.change(waiting.seq, "escalate", "I'll call them.");
     expect(session.getState().trial?.entries.find((e) => e.seq === waiting.seq)?.routing.kind).toBe("declined");
     expect(() => session.approve(waiting.seq)).toThrow(/waiting/);
+  });
+});
+
+describe("When Claude can't write the rule", () => {
+  it("leaves the choice as it was, so the owner can answer again", async () => {
+    const { session, model } = await freshSession();
+    await session.draft();
+    session.keepRemaining();
+    await session.promotionTest(16);
+    await session.startTrial();
+    const waiting = session.getState().trial?.entries.find((e) => e.routing.kind === "awaiting_approval");
+    if (!waiting) throw new Error("expected a waiting action");
+    const { config } = session.getState();
+    session.setClient(new ReplayClient(), config);
+    await session.change(waiting.seq, "escalate", "I'll call them.");
+    expect(session.getState()).toMatchObject({ corrections: [], proposed: [], error: expect.stringMatching(/No recorded answer/) as string });
+    expect(session.getState().trial?.entries.find((e) => e.seq === waiting.seq)?.routing.kind).toBe("awaiting_approval");
+    session.clearError();
+    expect(session.getState().error).toBeNull();
+    session.setClient(model, config);
+    await session.change(waiting.seq, "escalate", "I'll call them.");
+    expect(session.getState().corrections).toHaveLength(1);
   });
 });
 

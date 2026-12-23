@@ -201,7 +201,7 @@ function Decisions({ entries, button, onClick }: { entries: GatewayEntry[]; butt
 }
 
 function ChangeForm({ entry, submit }: { entry: GatewayEntry; submit: string }) {
-  const { session, state, live, manifest } = useDemo();
+  const { session, state, live, manifest, openSettings } = useDemo();
   const recorded = manifest?.script.corrections.find((c) => c.caseId === entry.caseId);
   const [action, setAction] = useState<ActionCode>(recorded?.corrected ?? "retry_1d");
   const [reason, setReason] = useState(recorded?.reason ?? "");
@@ -209,6 +209,8 @@ function ChangeForm({ entry, submit }: { entry: GatewayEntry; submit: string }) 
   const { replays, liveCost } = useCost();
   const free = replays && fit.matches && state.proposed.length === 0 && action === recorded?.corrected && reason === recorded.reason;
   const cost = free ? null : liveCost("codify_correction", 1);
+  // Without a key, only the recorded answer has a rule to play back.
+  const needsKey = !live && !(recorded && action === recorded.corrected && reason === recorded.reason);
   return (
     <form
       className="change-form"
@@ -222,9 +224,17 @@ function ChangeForm({ entry, submit }: { entry: GatewayEntry; submit: string }) 
       </select>
       <textarea aria-label="Your reason" placeholder="Your reason, in a sentence" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} required />
       <div className="actions">
-        <button className="btn small" type="submit" disabled={state.busy !== null}>{submit}</button>
+        <button className="btn small" type="submit" disabled={state.busy !== null || needsKey}>{submit}</button>
         {cost && <span className="small muted">{cost}</span>}
-        {recorded && !live && <span className="small muted">The answer is filled in for this demo. Changing it needs an API key.</span>}
+        {needsKey ? (
+          <>
+            <button className="btn quiet small" type="button" onClick={openSettings}>Add a key</button>
+            {recorded && <button className="btn quiet small" type="button" onClick={() => { setAction(recorded.corrected); setReason(recorded.reason); }}>Use the filled-in answer</button>}
+            <span className="small muted">Claude needs an API key to write a rule from your own answer.</span>
+          </>
+        ) : (
+          recorded && !live && <span className="small muted">The answer is filled in for this demo. Changing it needs an API key.</span>
+        )}
       </div>
     </form>
   );

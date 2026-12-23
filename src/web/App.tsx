@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { Session } from "../pipeline/session";
 import { DEFAULT_AGENT_CONFIG } from "../agent/agent";
 import { CLIMB, STEP_LABELS, type Step } from "../core/ladder";
@@ -47,7 +47,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   const config = useMemo(() => ({ ...baseConfig, model: live ? settings.model : baseConfig.model }), [baseConfig, live, settings.model]);
   const newSession = () => new Session(client, config, manifest?.seed);
   // A new session only on reset; settings changes swap the client in place.
-  const [session, setSession] = useState(newSession);
+  const [{ session, run }, setRun] = useState(() => ({ session: newSession(), run: 0 }));
   const [view, setView] = useState<ViewId>(viewFromUrl);
   const [visited, setVisited] = useState<ReadonlySet<ViewId>>(() => new Set());
   const [menu, setMenu] = useState(false);
@@ -70,9 +70,19 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  // A new step starts at the top, without the last step's error, and with focus where a screen reader can pick it up.
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
   useEffect(() => {
     window.scrollTo({ top: 0 });
-  }, [view]);
+    session.clearError();
+    if (!first.current) main.current?.focus({ preventScroll: true });
+    first.current = false;
+  }, [view, session]);
+  // Errors show above the step, which can be out of sight.
+  useEffect(() => {
+    if (state.error) window.scrollTo({ top: 0 });
+  }, [state.error]);
 
   const applySettings = (next: Settings) => {
     saveKey(next.apiKey);
@@ -104,10 +114,9 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
 
   // The owner's limits are what the test and the gateway enforce.
   useEffect(() => {
-    if (!progress.limitsSet) return;
     session.setBar(setup.bar);
     session.setAmountLimit(setup.amountLimitUsd);
-  }, [progress.limitsSet, session, setup.bar, setup.amountLimitUsd]);
+  }, [session, setup.bar, setup.amountLimitUsd]);
 
   /** Fill in every step before this one with the recorded answers. Never runs with a key, because then it would cost money. */
   const catchUp = async (to: ViewId) => {
@@ -127,7 +136,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   };
 
   const reset = () => {
-    setSession(newSession());
+    setRun({ session: newSession(), run: run + 1 });
     dispatch({ type: "reset" });
     setVisited(new Set());
     go("connect");
@@ -210,7 +219,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
             </ol>
           </div>
         </aside>
-        <main>
+        <main key={run} ref={main} tabIndex={-1}>
           {state.busy && (
             <div className="notice ok" role="status" style={{ marginBottom: 20 }}>
               Claude is working. {Math.round((100 * state.busy.done) / Math.max(1, state.busy.total))}% done
