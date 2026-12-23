@@ -14,7 +14,8 @@ export function HistoryView() {
       <header className="page-head">
         <h1>Can Claude take over failed payments at {COMPANY.name}?</h1>
         <p>
-          {COMPANY.name} is a fictional 240-person software company. Its billing team has 18 months of failed payments on record, each with what
+          {COMPANY.name} is a fictional 240-person software company. The setup before this step is simulated. From here on, every answer comes
+          from a real model run. The billing team has 18 months of failed payments on record, each with what
           the team did about it. Claude learns the team's rules from the first {TRAINING_MONTHS} months. The last 3 are sealed: nothing reads
           them until a promotion test, and that test opens them once.
         </p>

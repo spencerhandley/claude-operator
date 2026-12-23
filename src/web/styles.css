@@ -184,3 +184,97 @@ table.grid td.num, table.grid th.num { text-align: right; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* ---- navigation groups ---- */
+.spine { padding-block: 20px; gap: 16px; }
+.steps button { padding-block: 3px; }
+.steps { gap: 0; }
+.rung { padding-block: 3px; }
+.ladder { gap: 3px; }
+.nav-group { margin-bottom: 10px; }
+.nav-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); padding: 0 10px 4px; }
+.nav-label span:first-child { font-weight: 600; color: var(--ink-2); }
+
+/* ---- simulated stages ---- */
+.sim-bar { font-size: 13px; color: var(--ink-2); border: 1px dashed var(--ink-3); border-radius: var(--radius-s); padding: 6px 12px; margin-bottom: 24px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.guide { background: var(--ink); color: var(--paper); border-radius: var(--radius-m); padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; }
+.guide p { max-width: 62ch; }
+.guide .muted { color: #a9b8b0; }
+.guide .btn { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+.guide .btn.quiet { background: transparent; color: var(--paper); border-color: #5b6d64; }
+.guide .btn.quiet:hover:not(:disabled) { border-color: var(--paper); }
+.guide :focus-visible { outline-color: var(--paper); }
+
+.connectors, .teams, .goals { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.connectors > li, .teams > li { border-bottom: 1px solid var(--rule); }
+.connector-row { display: grid; grid-template-columns: 210px 1fr 96px; gap: 16px; align-items: center; padding: 12px 0; }
+.connectors .on h3 { color: var(--fern); }
+.consent { background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-m); padding: 14px 16px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 12px; }
+.consent dl { margin: 0; display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px; font-size: 14px; }
+.consent dt { color: var(--ink-3); }
+.consent dd { margin: 0; }
+
+.stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.stages li { border-top: 3px solid var(--rule); padding-top: 8px; font-size: 13px; display: flex; flex-direction: column; color: var(--ink-3); }
+.stages li strong { font-weight: 600; text-wrap: balance; }
+.stages .working { border-color: var(--wait); color: var(--ink); }
+.stages .done { border-color: var(--fern); color: var(--ink); }
+
+.trace text { font-size: 13px; }
+.trace text.lit { fill: var(--ink); }
+.trace .node { fill: var(--paper); stroke: var(--rule); stroke-width: 2; transition: r 0.2s; }
+.trace .node.on { fill: var(--fern); stroke: var(--fern); }
+.trace .edge { fill: none; stroke: var(--fern); stroke-width: 1.5; opacity: 0.55; stroke-dasharray: 1; animation: draw 0.6s ease-out; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+.audit-log { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; border: 1px solid var(--rule); border-radius: var(--radius-m); background: var(--card); font-size: 14px; }
+.audit-log li { display: grid; grid-template-columns: 190px 1fr; gap: 12px; padding: 6px 14px; }
+
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.own { background: var(--fern); }
+.draft { background: #93b7a1; }
+.people { background: var(--rule); }
+.stop.swatch, .lanes .stop { background: var(--stop); }
+.team-row { width: 100%; display: grid; grid-template-columns: 180px 1fr 72px; gap: 16px; align-items: center; padding: 12px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.team-row:disabled { cursor: default; }
+.team-row:hover:not(:disabled) strong { text-decoration: underline; }
+.team-row small { display: block; color: var(--ink-3); }
+.team-row .num { text-align: right; }
+.lanes { display: flex; gap: 2px; height: 20px; }
+.lanes i { display: block; flex-basis: 0; min-width: 2px; border-radius: 2px; }
+.team-detail { margin-bottom: 14px; }
+
+.link { border: 0; background: none; padding: 0; text-align: left; font-weight: 600; cursor: pointer; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.link:hover { text-decoration-color: currentColor; }
+.areas .pick td { background: var(--fern-soft); }
+.reasons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.reasons p { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
+
+.goals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; border-top: 0; }
+.goals li { padding: 8px 0; }
+.goals .check span span { display: block; }
+.limits { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.signature { border: 1px dashed var(--ink-3); border-radius: var(--radius-m); padding: 16px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-height: 124px; }
+.signature.signed { border: 1px solid var(--fern); background: var(--fern-soft); }
+.signed-name { font-family: "Snell Roundhand", "Segoe Script", cursive; font-size: 26px; color: var(--fern); margin-top: auto; }
+
+.slack { background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-m); overflow: hidden; }
+.slack-head { display: flex; justify-content: space-between; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--rule); }
+.message { padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; max-width: 72ch; }
+.message + .message { border-top: 1px solid var(--rule); max-width: none; }
+.message p { max-width: 68ch; }
+.reply { border-left: 3px solid var(--fern); padding-left: 12px; color: var(--ink-2); }
+
+@media (max-width: 860px) {
+  .connector-row { grid-template-columns: 1fr auto; }
+  .connector-row > span:empty { display: none; }
+  .stages, .reasons, .goals, .limits, .signatures { grid-template-columns: 1fr; }
+  .team-row { grid-template-columns: 1fr auto; }
+  .team-row .lanes, .team-row > .muted { grid-column: 1 / -1; grid-row: 2; }
+  .audit-log li, .consent dl { grid-template-columns: 1fr; gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trace .edge { animation: none; }
+}

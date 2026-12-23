@@ -66,6 +66,10 @@ export function TrialView() {
             </table>
           </section>
           <Proposals />
+          <section className="actions">
+            <button className="btn quiet" onClick={() => go("week7")} disabled={state.busy !== null}>Skip ahead to week 7</button>
+            <span className="small muted">Simulated. It picks up from the results above.</span>
+          </section>
         </>
       )}
     </>

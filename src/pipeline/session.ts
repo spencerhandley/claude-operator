@@ -291,6 +291,11 @@ export class Session {
     this.#set({ area: { ...this.#state.area, bar } });
   }
 
+  /** The owner's limit on actions that run without approval. Set when the plan is signed. */
+  setAmountLimit(amountLimitUsd: number): void {
+    this.#set({ area: { ...this.#state.area, amountLimitUsd } });
+  }
+
   async promotionTest(tries = 16): Promise<void> {
     const rules = this.effectiveRules();
     if (this.#state.reviews.some((r) => r.verdict === "pending")) {

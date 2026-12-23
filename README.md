@@ -1,6 +1,6 @@
 # Claude Operator: the Fernhill demo
 
-A working prototype of the promotion ladder from the Claude Operator take-home. Claude learns a billing team's house rules from its history, gets tested on months it has never seen, and runs a trial week behind a policy gateway. Every number on screen comes from real model calls, recorded so the demo runs without a key.
+A working prototype of the promotion ladder from the Claude Operator take-home. Claude learns a billing team's house rules from its history, gets tested on months it has never seen, and runs a trial week behind a policy gateway. Every model decision in steps 6 to 9 comes from real model calls, recorded so the demo runs without a key. The setup before them and the week 7 screens after them are simulated, and each one says so.
 
 Hosted: https://claude-operator-nine.vercel.app
 
@@ -23,15 +23,31 @@ Other scripts:
 | `npm run data -- [seed] [file]` | Writes the synthetic dataset, labels included, to JSON |
 | `npm run record -- draft\|rest` | Re-records the replay files in `public/replay/` (see below) |
 
-## The five steps
+## The flow
 
 Fernhill is a fictional 240-person software company. Its billing team has 18 months of failed payments on record (2,105 cases), each with what the team did: retry in 1, 3 or 5 days, send one of three emails, pause collection, or hand it to a person.
 
-1. History. Months 1 to 15 are training. Months 16 to 18 (404 cases) sit in a sealed vault.
-2. House rules. Claude reads the 1,701 training cases in one call and drafts the rules the team was following, each citing at least three training cases. The owner keeps, edits or strikes each one.
-3. Promotion test. The vault opens once. Claude decides every sealed case 16 times with the reviewed rules. The page shows pass^1, pass^16, the Wilson lower bound on pass^16 against the owner's bar, and the pass^k curve next to pass@k. The slice then retires.
-4. Trial week. 36 new cases go through the gateway. Inside the limits, actions run; above the amount limit they wait for approval; disputes and enterprise accounts hit hard rules. "I'd change it" with a reason becomes a proposed rule, and the practice suite reruns without touching the sealed months.
-5. Calls and cost. Each call is listed with its tokens, list-price cost and model time.
+Set up (simulated)
+
+1. Connect services. Claude suggests which of eight services to connect next and shows what it would read. Three are needed for the audit. Nothing contacts a real account.
+2. Company audit. A playback of the traversal: inventory, security baseline, following work across systems, and scoring.
+3. Your week, mapped. Hours by team, split by what Claude could handle, what it could draft, what stays with people and what to stop.
+4. Where to start. Each area is scored on four checks, and failed payments is the one that passes them all. The scoring is real code in `src/onboarding/recommend.ts`.
+5. The plan. Goals, limits, who is affected and two signatures. The bar and dollar limit chosen here are enforced in steps 8 and 9.
+
+Prove it (real model runs)
+
+6. History. Months 1 to 15 are training. Months 16 to 18 (404 cases) sit in a sealed vault.
+7. House rules. Claude reads the 1,701 training cases in one call and drafts the rules the team was following, each citing at least three training cases. The owner keeps, edits or strikes each one.
+8. Promotion test. The vault opens once. Claude decides every sealed case 16 times with the reviewed rules. The page shows pass^1, pass^16, the Wilson lower bound on pass^16 against the owner's bar, and the pass^k curve next to pass@k. The slice then retires.
+9. Trial week. 36 new cases go through the gateway. Inside the limits, actions run; above the amount limit they wait for approval; disputes and enterprise accounts hit hard rules. "I'd change it" with a reason becomes a proposed rule, and the practice suite reruns without touching the sealed months.
+
+Run (simulated)
+
+10. Week 7. The Monday brief, two decisions for the owner, and a holdout result that is still too small to call.
+11. The next area. The checks run again. Settling the refund rule in week 7 is what makes refunds ready.
+
+Calls and cost lists every model call with its tokens, list-price cost and model time. The connect screen has a button that skips to step 6.
 
 The recorded run uses `claude-opus-5-5`: high effort to draft rules, low effort to apply them, medium to turn a correction into a rule.
 
