@@ -53,7 +53,7 @@ export interface ModelClient {
 
 export class ReplayMissError extends Error {
   constructor(readonly step: StepId) {
-    super(`No recorded answer for this ${step} request. Add an API key in Settings to run it live.`);
+    super(`No recorded answer for that in this demo. Add an API key in Settings and Claude will answer it live.`);
     this.name = "ReplayMissError";
   }
 }

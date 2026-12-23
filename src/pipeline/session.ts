@@ -258,7 +258,16 @@ export class Session {
     };
   }
 
+  /** The rules are fixed once the test opens the sealed months, so the result always describes the rules in use. */
+  rulesFixed(): boolean {
+    return this.#state.vault.some((v) => v.retired);
+  }
+
   // ---- owner actions ----
+
+  clearError(): void {
+    if (this.#state.error !== null) this.#set({ error: null });
+  }
 
   async draft(): Promise<void> {
     await this.#run("Drafting house rules from 15 months of history", 1, async (progress) => {
@@ -276,6 +285,7 @@ export class Session {
   }
 
   review(ruleId: string, verdict: RuleVerdict, note?: string, edit?: Partial<Pick<HouseRule, "when" | "then" | "title">>): void {
+    if (this.rulesFixed()) return;
     this.#set({
       reviews: this.#state.reviews.map((r) =>
         r.rule.id === ruleId ? { rule: { ...r.rule, ...edit }, verdict, ...(note !== undefined ? { note } : {}) } : r,
@@ -284,11 +294,13 @@ export class Session {
   }
 
   keepRemaining(): void {
+    if (this.rulesFixed()) return;
     this.#set({ reviews: this.#state.reviews.map((r) => (r.verdict === "pending" ? { ...r, verdict: "kept" } : r)) });
   }
 
   /** Apply a recorded review, so a replayed run matches the recording. */
   applyRecordedReview(script: RecordedScript, original: readonly HouseRule[]): void {
+    if (this.rulesFixed()) return;
     this.#set({
       reviews: original.map((rule) => {
         const r = script.review[rule.id];
@@ -382,24 +394,26 @@ export class Session {
    * model) and a practice case (the case with the owner's answer). Neither
    * touches the sealed slice. Claude's own choice is taken back: undone if it
    * ran, dropped if it was waiting. The owner deals with this one payment; the
-   * rule covers the next one.
+   * rule covers the next one. If the model call fails nothing changes, so the
+   * owner can answer again.
    */
   async change(seq: number, corrected: ActionCode, reason: string): Promise<void> {
     const entry = this.#gateway.log().find((x) => x.seq === seq);
     const c = entry ? this.#cases.get(entry.caseId) : undefined;
     if (!entry || !c) return;
-    if (entry.routing.kind === "executed" && !this.#state.trial?.undone.includes(seq)) this.undo(seq);
-    if (entry.routing.kind === "awaiting_approval") {
-      this.#gateway.decline(seq);
-      this.#syncTrial();
-    }
     const correction: TrialCorrection = { seq, caseId: c.id, chosen: entry.decision.action, corrected, reason };
-    this.#set({ corrections: [...this.#state.corrections, correction] });
     const rules = [...this.effectiveRules(), ...this.#state.proposed.map((p) => p.rule)];
     await this.#run("Turning the correction into a rule", 1, async (progress) => {
       const reply = await codifyCorrection({ case: c, chosen: entry.decision.action ?? "no decision", corrected, reason }, rules, this.#deps());
       progress(1, 1);
-      this.#set({ proposed: [...this.#state.proposed, { rule: reply.rule, replacesRuleId: reply.replacesRuleId, summary: reply.summary, fromCaseId: c.id }] });
+      // Read again: the owner may have approved or undone it while Claude was writing.
+      const now = this.#gateway.log().find((x) => x.seq === seq)?.routing.kind;
+      if (now === "executed" && !this.#state.trial?.undone.includes(seq)) this.undo(seq);
+      if (now === "awaiting_approval") {
+        this.#gateway.decline(seq);
+        this.#syncTrial();
+      }
+      this.#set({ corrections: [...this.#state.corrections, correction], proposed: [...this.#state.proposed, { rule: reply.rule, replacesRuleId: reply.replacesRuleId, summary: reply.summary, fromCaseId: c.id }] });
     });
   }
 

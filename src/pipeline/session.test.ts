@@ -135,6 +135,42 @@ describe("The owner's answer", () => {
   });
 });
 
+describe("When Claude can't write the rule", () => {
+  it("leaves the choice as it was, so the owner can answer again", async () => {
+    const { session, model } = await freshSession();
+    await session.draft();
+    session.keepRemaining();
+    await session.promotionTest(16);
+    await session.startTrial();
+    const waiting = session.getState().trial?.entries.find((e) => e.routing.kind === "awaiting_approval");
+    if (!waiting) throw new Error("expected a waiting action");
+    session.setClient(new ReplayClient());
+    await session.change(waiting.seq, "escalate", "I'll call them.");
+    expect(session.getState()).toMatchObject({ corrections: [], proposed: [], error: expect.stringMatching(/No recorded answer/) as string });
+    expect(session.getState().trial?.entries.find((e) => e.seq === waiting.seq)?.routing.kind).toBe("awaiting_approval");
+    session.clearError();
+    expect(session.getState().error).toBeNull();
+    session.setClient(model);
+    await session.change(waiting.seq, "escalate", "I'll call them.");
+    expect(session.getState().corrections).toHaveLength(1);
+  });
+});
+
+describe("The house rules", () => {
+  it("stay as they were tested once the test has run", async () => {
+    const { session } = await freshSession();
+    await session.draft();
+    session.review("R1", "struck");
+    session.review("R1", "pending");
+    session.keepRemaining();
+    await session.promotionTest(16);
+    const tested = session.ruleSetKey();
+    session.review("R1", "struck");
+    expect(session.ruleSetKey()).toBe(tested);
+    expect(session.getState().promotion?.ruleSetKey).toBe(tested);
+  });
+});
+
 describe("The owner's limits", () => {
   it("sends anything over the owner's limit to approval in the trial", async () => {
     const trialWith = async (limit: number) => {
