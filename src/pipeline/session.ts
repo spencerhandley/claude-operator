@@ -2,7 +2,7 @@ import { decidePromotion, liveCheck, demotion, promotionStats, type AreaPolicy, 
 import { gradeCase, isCorrect, type CaseResult } from "../core/grading";
 import { checkEvidence, ruleSetKey, type RuleEvidence } from "../core/evidence";
 import type { ActionCode, HouseRule, Label, LabeledCase, PaymentCase, ReviewedRule, RuleVerdict } from "../core/types";
-import { COMPANY, generateFernhill, HISTORY_MONTHS, TRAINING_MONTHS, type FernhillDataset } from "../data/fernhill";
+import { COMPANY, generateFernhill, HISTORY_MONTHS, TRAINING_MONTHS } from "../data/fernhill";
 import { HistoryView, SealedVault, type VaultAccess } from "../vault/vault";
 import { codifyCorrection, decideBatch, DEFAULT_AGENT_CONFIG, draftRules, type AgentConfig, type AgentDeps } from "../agent/agent";
 import { CostLedger } from "../model/ledger";
@@ -85,7 +85,8 @@ export interface SessionState {
 
 export class Session {
   readonly ledger = new CostLedger();
-  readonly #data: FernhillDataset;
+  readonly #trialCases: PaymentCase[];
+  readonly #monthly: { month: number; cases: number; sealed: boolean }[];
   readonly #history: HistoryView;
   #vault: SealedVault;
   #billing = new FakeBilling();
@@ -101,14 +102,19 @@ export class Session {
     config: AgentConfig = DEFAULT_AGENT_CONFIG,
     seed?: number,
   ) {
-    this.#data = generateFernhill(seed);
-    const training = this.#data.history.filter((c) => c.case.month <= TRAINING_MONTHS);
-    const sealed = this.#data.history.filter((c) => c.case.month > TRAINING_MONTHS);
+    // Local on purpose: only the vault keeps the sealed labels after this.
+    const data = generateFernhill(seed);
+    const training = data.history.filter((c) => c.case.month <= TRAINING_MONTHS);
+    const sealed = data.history.filter((c) => c.case.month > TRAINING_MONTHS);
     this.#history = new HistoryView(training);
     this.#vault = new SealedVault({ [SEALED_SLICE]: sealed });
-    this.#trialTruth = new Map(this.#data.trial.map((lc) => [lc.case.id, lc.label]));
-    this.#provenance = new Map([...this.#data.history, ...this.#data.trial].map((lc) => [lc.case.id, lc.provenance]));
-    this.#cases = new Map([...this.#data.history, ...this.#data.trial].map((lc) => [lc.case.id, lc.case]));
+    this.#trialCases = data.trial.map((lc) => lc.case);
+    const counts = new Map<number, number>();
+    for (const lc of data.history) counts.set(lc.case.month, (counts.get(lc.case.month) ?? 0) + 1);
+    this.#monthly = [...counts].map(([month, cases]) => ({ month, cases, sealed: month > TRAINING_MONTHS }));
+    this.#trialTruth = new Map(data.trial.map((lc) => [lc.case.id, lc.label]));
+    this.#provenance = new Map([...data.history, ...data.trial].map((lc) => [lc.case.id, lc.provenance]));
+    this.#cases = new Map([...data.history, ...data.trial].map((lc) => [lc.case.id, lc.case]));
     const area: AreaPolicy = {
       id: "failed-payments",
       name: COMPANY.area,
@@ -122,7 +128,7 @@ export class Session {
     this.#state = {
       config,
       area,
-      dataset: { training: training.length, sealed: sealed.length, trial: this.#data.trial.length, seed: this.#data.seed },
+      dataset: { training: training.length, sealed: sealed.length, trial: data.trial.length, seed: data.seed },
       vault: this.#vault.summary(),
       vaultLog: [],
       draft: null,
@@ -185,9 +191,7 @@ export class Session {
   }
 
   monthlyCounts(): { month: number; cases: number; sealed: boolean }[] {
-    const counts = new Map<number, number>();
-    for (const lc of this.#data.history) counts.set(lc.case.month, (counts.get(lc.case.month) ?? 0) + 1);
-    return [...counts].map(([month, cases]) => ({ month, cases, sealed: month > TRAINING_MONTHS }));
+    return this.#monthly;
   }
 
   /**
@@ -338,7 +342,7 @@ export class Session {
       return;
     }
     const rules = this.effectiveRules();
-    const cases = this.#data.trial.map((lc) => lc.case);
+    const cases = this.#trialCases;
     const batches = chunk(cases, TRIAL_BATCH);
     this.#billing = new FakeBilling();
     this.#gateway = new PolicyGateway(() => this.#state.area, this.#billing);
@@ -423,7 +427,7 @@ export class Session {
     const corrections = this.#state.corrections;
     if (corrections.length === 0) return;
     const owner = new Map(corrections.map((c) => [c.caseId, { action: c.corrected, personDecided: false } satisfies Label]));
-    const cases = this.#data.trial.map((lc) => lc.case);
+    const cases = this.#trialCases;
     await this.#run("Practice rerun", plannedCalls(cases.length, PRACTICE_TRIES), async (progress) => {
       const results = await runRepeated(
         cases,
