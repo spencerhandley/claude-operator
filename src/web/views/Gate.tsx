@@ -11,7 +11,7 @@ export function Gate({ view, gate }: { view: ViewId; gate: Prerequisite }) {
     <>
       <header className="page-head">
         <h1>{stepTitle(view)}</h1>
-        <p>This step comes later. {gate.need}</p>
+        <p>{gate.reconnect ? "" : "This step comes later. "}{gate.need}</p>
       </header>
       <section className="actions">
         <button className="btn" onClick={() => go(gate.to)} disabled={busy}>Go to step {stepNumber(gate.to)}: {stepTitle(gate.to)}</button>
