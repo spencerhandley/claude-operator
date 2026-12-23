@@ -25,6 +25,8 @@ export function CompanyView() {
   const findings = SECURITY_FINDINGS.filter((f) => connected.has(f.source));
   const urgent = findings.filter((f) => f.reach === "Anyone on the internet");
   const undecided = urgent.some((f) => !setup.gaps[f.id]);
+  const allFixed = urgent.every((f) => setup.gaps[f.id] === "fixed");
+  const lessUrgent = findings.filter((f) => !urgent.includes(f) && !setup.gaps[f.id]).length;
   const codeRead = connected.has("github");
 
   return (
@@ -50,10 +52,10 @@ export function CompanyView() {
 
       {urgent.length > 0 && (
         <section>
-          <h2>{urgent.length === 1 ? "One security gap to fix soon" : `${urgent.length} security gaps to fix soon`}</h2>
+          <h2>{urgent.length === 1 ? "One" : urgent.length} {undecided ? "" : "urgent "}security gap{urgent.length === 1 ? "" : "s"} {undecided ? "to fix soon" : allFixed ? "fixed" : "in hand"}</h2>
           <SecurityGaps findings={urgent} />
-          {findings.length > urgent.length && (
-            <p className="small muted" style={{ marginTop: 12 }}>{findings.length - urgent.length} less urgent {findings.length - urgent.length === 1 ? "one is" : "ones are"} in the details below, where you can fix or send each one.</p>
+          {lessUrgent > 0 && (
+            <p className="small muted" style={{ marginTop: 12 }}>{lessUrgent} less urgent {lessUrgent === 1 ? "one is" : "ones are"} in the details below, where you can fix or send each one.</p>
           )}
         </section>
       )}

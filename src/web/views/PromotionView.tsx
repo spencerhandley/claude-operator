@@ -80,7 +80,7 @@ function Method({ k }: { k: number }) {
 }
 
 function Results() {
-  const { session, state, go } = useDemo();
+  const { session, state, go, reset } = useDemo();
   const trial = useTrialStart();
   const p = state.promotion;
   const outcome = session.promotionOutcome();
@@ -137,6 +137,13 @@ function Results() {
           {earns && <li>If Claude makes more mistakes than this test predicts, it goes back to asking you every time.</li>}
         </ul>
       </section>
+
+      {!earns && (
+        <section className="actions">
+          <button className="btn" onClick={reset}>Start over</button>
+          <span className="small muted">Each set of past payments can be used for one test, so new rules or limits need a fresh start.</span>
+        </section>
+      )}
 
       {earns && (
         <section className="actions">
