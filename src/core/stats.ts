@@ -5,10 +5,6 @@
 
 /** Two-sided 95% normal quantile. */
 export const Z95 = 1.959963984540054;
-/** One-sided 95% normal quantile, for "worse than predicted" checks. */
-export const Z95_ONE_SIDED = 1.6448536269514722;
-/** 80% power. */
-export const Z_POWER_80 = 0.8416212335729143;
 
 /**
  * Lower end of the Wilson score interval. Unlike the plain normal interval it
@@ -30,6 +26,13 @@ function binomial(n: number, k: number): number {
   let r = 1;
   for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i;
   return r;
+}
+
+/** Chance of x or fewer errors in n decisions at error rate p. */
+function binomialCdf(n: number, x: number, p: number): number {
+  let sum = 0;
+  for (let i = 0; i <= x; i++) sum += binomial(n, i) * p ** i * (1 - p) ** (n - i);
+  return sum;
 }
 
 /**
@@ -63,15 +66,17 @@ export function passAtK(correctCounts: readonly number[], triesPerCase: number, 
 
 /**
  * Live decisions needed to notice, with 80% power at one-sided 5%, that the
- * true error rate is double the predicted one. Normal approximation to the
- * one-sample binomial test.
+ * true error rate is double the predicted one. Computed from the same exact
+ * binomial limit the live check uses. The normal approximation asks for too
+ * few at small rates: 631 at 1.25%, where the real power is 71%.
  */
 export function sampleSizeToDetectDoubling(predictedErrorRate: number): number {
   const p0 = predictedErrorRate;
   if (!(p0 > 0 && p0 < 0.5)) throw new RangeError("predicted error rate must be in (0, 0.5)");
   const p1 = 2 * p0;
-  const num = Z95_ONE_SIDED * Math.sqrt(p0 * (1 - p0)) + Z_POWER_80 * Math.sqrt(p1 * (1 - p1));
-  return Math.ceil((num / (p1 - p0)) ** 2);
+  for (let n = 1; ; n++) {
+    if (1 - binomialCdf(n, maxErrorsInsidePrediction(n, p0), p1) >= 0.8) return n;
+  }
 }
 
 /**

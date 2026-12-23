@@ -75,7 +75,7 @@ export function promotionStats(evidence: PromotionEvidence, k: number): Promotio
     passK,
     allRight,
     // With k = n tries the estimator is the plain share right on every try,
-    // so the Wilson bound on that count is exact for what we report.
+    // so the count behind the Wilson bound is a real count, with no rounding.
     passKLower95: wilsonLowerBound(Math.round(passK * counts.length), counts.length),
     curve,
   };

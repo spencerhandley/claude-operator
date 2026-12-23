@@ -36,10 +36,10 @@ describe("stats", () => {
   });
 
   it("sizes a live sample to catch a doubled error rate", () => {
-    // 5% predicted, 10% actual: the textbook answer is about 140-150.
-    const n = sampleSizeToDetectDoubling(0.05);
-    expect(n).toBeGreaterThan(120);
-    expect(n).toBeLessThan(170);
+    // Checked against an independent exact binomial calculation.
+    expect(sampleSizeToDetectDoubling(0.05)).toBe(169);
+    expect(sampleSizeToDetectDoubling(0.0125309)).toBe(677);
+    expect(sampleSizeToDetectDoubling(0.005)).toBe(1811);
   });
 
   it("allows a few errors over a live sample, not a doubled rate", () => {
