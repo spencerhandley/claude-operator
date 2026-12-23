@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { Session } from "../pipeline/session";
 import { DEFAULT_AGENT_CONFIG } from "../agent/agent";
 import { CLIMB, K_FOR_TIER, STEP_LABELS, type Step } from "../core/ladder";
@@ -42,8 +42,11 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   const baseConfig = manifest?.config ?? DEFAULT_AGENT_CONFIG;
   const [settings, setSettings] = useState<Settings>(() => loadSettings(baseConfig.model));
   const [generation, setGeneration] = useState(0);
+  const live = settings.apiKey.length > 0;
+  // Without a key only the recorded model has answers.
+  const model = live ? settings.model : baseConfig.model;
   const session = useMemo(
-    () => new Session(replay, { ...baseConfig, model: settings.model }, manifest?.seed),
+    () => new Session(replay, { ...baseConfig, model }, manifest?.seed),
     // A new session only on reset; settings changes swap the client in place.
     [generation],
   );
@@ -57,12 +60,12 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   useEffect(() => {
     let current = true;
     void buildClient(replay, settings).then((client) => {
-      if (current) session.setClient(client, { ...baseConfig, model: settings.model });
+      if (current) session.setClient(client, { ...baseConfig, model });
     });
     return () => {
       current = false;
     };
-  }, [session, replay, settings, baseConfig]);
+  }, [session, replay, settings, baseConfig, model]);
 
   // Each step has its own address, so the browser's Back button goes back a step.
   const go = useCallback((next: ViewId) => {
@@ -76,16 +79,25 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  // A new step starts at the top, without the last step's error, and with focus where a screen reader can pick it up.
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
   useEffect(() => {
     window.scrollTo({ top: 0 });
-  }, [view]);
+    session.clearError();
+    if (!first.current) main.current?.focus({ preventScroll: true });
+    first.current = false;
+  }, [view, session]);
+  // Errors show above the step, which can be out of sight.
+  useEffect(() => {
+    if (state.error) window.scrollTo({ top: 0 });
+  }, [state.error]);
 
   const applySettings = (next: Settings) => {
     saveKey(next.apiKey);
     setSettings(next);
   };
 
-  const live = settings.apiKey.length > 0;
   const outcome = session.promotionOutcome();
   const earned = outcome?.kind === "earns_trial";
   const trialRun = (state.trial?.entries.length ?? 0) > 0;
@@ -112,10 +124,10 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   // The owner's limits are what the test and the gateway enforce.
   const underway = state.promotion !== null || state.trial !== null;
   useEffect(() => {
-    if (!progress.limitsSet || underway) return;
+    if (underway) return;
     session.setBar(setup.bar);
     session.setAmountLimit(setup.amountLimitUsd);
-  }, [progress.limitsSet, underway, session, setup.bar, setup.amountLimitUsd]);
+  }, [underway, session, setup.bar, setup.amountLimitUsd]);
 
   /** Fill in every step before this one with the recorded answers. Never runs with a key, because then it would cost money. */
   const catchUp = async (to: ViewId) => {
@@ -145,7 +157,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
 
   const ctx = { session, manifest, replay, settings, live, openSettings: () => setDrawer(true), go, catchUp, reset, setup, dispatch };
   // Claude only watches and learns until the owner has approved its house rules.
-  const step: Step = progress.reviewed ? state.area.step : "watching";
+  const step: Step = progress.reviewed ? (session.demotion()?.to ?? state.area.step) : "watching";
   const paused = setup.week7.paused;
   const note = demoNote(view, live);
 
@@ -220,7 +232,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
             </ol>
           </div>
         </aside>
-        <main>
+        <main key={generation} ref={main} tabIndex={-1}>
           {state.busy && (
             <div className="notice ok" role="status" style={{ marginBottom: 20 }}>
               Claude is working. {Math.round((100 * state.busy.done) / Math.max(1, state.busy.total))}% done
