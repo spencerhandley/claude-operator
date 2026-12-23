@@ -27,6 +27,10 @@ describe("step order", () => {
     }
   });
 
+  it("closes the job's steps while a tool the job needs is disconnected", () => {
+    for (const id of ["plan", "rules", "trial", "week7"] as const) expect(prerequisite(id, { ...EVERYTHING, connected: false, audited: false })?.to, id).toBe("connect");
+  });
+
   it("keeps the company steps apart from the job's steps", () => {
     expect(GROUPS.map((g) => g.views[0]?.id)).toEqual(["connect", "plan", "next"]);
   });

@@ -45,10 +45,15 @@ export async function loadReplay(): Promise<{ replay: ReplayClient; manifest: Re
   return { replay, manifest };
 }
 
-/** The SDK loads only once someone adds a key, so a replay-only visit never downloads it. */
-export async function buildClient(replay: ReplayClient, settings: Settings): Promise<ModelClient> {
-  if (!settings.apiKey) return replay;
-  const { AnthropicClient } = await import("../model/anthropic");
-  const live = new AnthropicClient(settings.apiKey, { browser: true });
-  return settings.reuseRecorded ? new ReplayFirstClient(replay, live) : live;
+/** The SDK loads with the first live call, so a replay-only visit never downloads it. */
+export function buildClient(replay: ReplayClient, { apiKey, reuseRecorded }: Settings): ModelClient {
+  if (!apiKey) return replay;
+  const live: ModelClient = {
+    kind: "anthropic",
+    async call(request) {
+      const { AnthropicClient } = await import("../model/anthropic");
+      return new AnthropicClient(apiKey, { browser: true }).call(request);
+    },
+  };
+  return reuseRecorded ? new ReplayFirstClient(replay, live) : live;
 }

@@ -129,7 +129,7 @@ export function generateFernhill(seed = DEFAULT_SEED): FernhillDataset {
   const history: LabeledCase[] = [];
   let serial = 0;
   for (let month = 1; month <= HISTORY_MONTHS; month++) {
-    // Volume grows with the business: about 95 a month at the start, 130 at the end.
+    // Volume grows with the business: about 100 a month at the start, 135 at the end.
     const count = Math.round(95 + month * 2 + rng() * 6);
     for (let i = 0; i < count; i++) {
       serial += 1;

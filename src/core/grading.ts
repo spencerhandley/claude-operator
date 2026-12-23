@@ -2,9 +2,7 @@ import type { Decision, Label } from "./types";
 
 /**
  * Exact-match grading against the team's recorded action. No LLM grader:
- * on a closed action set an exact match is cheaper and can't drift, and the
- * proposal cites an LLM grader agreeing with tau-bench's own scoring on only
- * 56% of episodes.
+ * on a closed action set an exact match is cheaper and can't drift.
  *
  * Asking ("escalate") is right only when a person had to decide the case.
  */

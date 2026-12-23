@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ACTION_CODES, type ActionCode } from "../../core/types";
-import { ACTION_SHORT, CUSTOMER_FACING } from "../../core/actions";
+import { ACTION_SHORT } from "../../core/actions";
+import { isCorrect } from "../../core/grading";
 import type { GatewayEntry } from "../../gateway/gateway";
-import { useDemo } from "../context";
+import { useCost, useDemo, useReplayFit } from "../context";
 import { SECURITY_FINDINGS } from "../../onboarding/company";
 import { Inspect } from "../Inspect";
 import { SecurityGaps } from "../SecurityGaps";
@@ -43,8 +44,8 @@ export function TrialView() {
         <header className="page-head">
           <h1>Try Claude for a week</h1>
           <p>
-            Claude handles {state.dataset.trial} new failed payments. It acts by itself on payments up to {limit} and asks you about the rest. You can undo
-            anything it does.
+            Claude handles {state.dataset.trial} new failed payments. It acts by itself on payments up to {limit} and asks you before
+            it charges or emails anyone about a larger one. You can undo anything it does.
           </p>
         </header>
         {start.gapOpen && (
@@ -69,9 +70,8 @@ export function TrialView() {
   }
 
   const rules = session.effectiveRules();
-  const overLimit = (e: GatewayEntry) => e.decision.action !== null && CUSTOMER_FACING.has(e.decision.action) && (session.caseById(e.caseId)?.invoice.amountUsd ?? 0) > state.area.amountLimitUsd;
   const executed = trial.entries.filter((e) => e.routing.kind === "executed");
-  const alone = executed.filter((e) => !overLimit(e));
+  const alone = executed.filter((e) => e.routing.kind === "executed" && !e.routing.approved);
   const waiting = trial.entries.filter((e) => e.routing.kind === "awaiting_approval");
   const approved = executed.length - alone.length;
   const declined = trial.entries.filter((e) => e.routing.kind === "declined").length;
@@ -92,7 +92,7 @@ export function TrialView() {
   const demote = session.demotion();
   const cards = [
     { n: alone.length, title: "Claude handled alone", text: "Each one is listed below, and you can undo it." },
-    { n: waiting.length + approved + declined, title: "Claude asked you first", text: `Payments over ${limit}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
+    { n: waiting.length + approved + declined, title: "Claude asked you first", text: `Payments over ${limit}${demote?.reason.kind === "hard_rule" ? ", and everything after the choice that was blocked" : ""}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
     { n: person.length, title: "For you to decide", text: "Your team handles these the way it does now." },
   ].filter((c) => c.n > 0);
 
@@ -104,7 +104,7 @@ export function TrialView() {
           {errors === 0
             ? "Every choice it made, including which ones to pass to you, was the one your team would have made."
             : `${errors} of its ${trial.entries.length} choices differed from what your team would have done.`}{" "}
-          {demote ? "That's more than the test predicted, so Claude goes back to asking you every time." : ""}
+          {demote ? demote.reason.kind === "hard_rule" ? "It tried something it's never allowed to do. That was blocked, and Claude is back to asking you every time." : "That's more than the test predicted, so Claude is back to asking you every time." : ""}
         </p>
       </header>
 
@@ -200,17 +200,22 @@ function Decisions({ entries, button, onClick }: { entries: GatewayEntry[]; butt
   );
 }
 
-function ChangeForm({ entry, submit, onDone }: { entry: GatewayEntry; submit: string; onDone?: () => void }) {
-  const { session, state, manifest } = useDemo();
+function ChangeForm({ entry, submit }: { entry: GatewayEntry; submit: string }) {
+  const { session, state, live, manifest, openSettings } = useDemo();
   const recorded = manifest?.script.corrections.find((c) => c.caseId === entry.caseId);
   const [action, setAction] = useState<ActionCode>(recorded?.corrected ?? "retry_1d");
   const [reason, setReason] = useState(recorded?.reason ?? "");
+  const fit = useReplayFit();
+  const { replays, liveCost } = useCost();
+  const free = replays && fit.matches && state.proposed.length === 0 && action === recorded?.corrected && reason === recorded.reason;
+  const cost = free ? null : liveCost("codify_correction", 1);
+  // Without a key, only the recorded answer has a rule to play back.
+  const needsKey = !live && !(recorded && action === recorded.corrected && reason === recorded.reason);
   return (
     <form
       className="change-form"
       onSubmit={(e) => {
         e.preventDefault();
-        onDone?.();
         void session.change(entry.seq, action, reason);
       }}
     >
@@ -219,8 +224,17 @@ function ChangeForm({ entry, submit, onDone }: { entry: GatewayEntry; submit: st
       </select>
       <textarea aria-label="Your reason" placeholder="Your reason, in a sentence" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} required />
       <div className="actions">
-        <button className="btn small" type="submit" disabled={state.busy !== null}>{submit}</button>
-        {recorded && <span className="small muted">The answer is filled in for this demo. Changing it needs an API key.</span>}
+        <button className="btn small" type="submit" disabled={state.busy !== null || needsKey}>{submit}</button>
+        {cost && <span className="small muted">{cost}</span>}
+        {needsKey ? (
+          <>
+            <button className="btn quiet small" type="button" onClick={openSettings}>Add a key</button>
+            {recorded && <button className="btn quiet small" type="button" onClick={() => { setAction(recorded.corrected); setReason(recorded.reason); }}>Use the filled-in answer</button>}
+            <span className="small muted">Claude needs an API key to write a rule from your own answer.</span>
+          </>
+        ) : (
+          recorded && !live && <span className="small muted">The answer is filled in for this demo. Changing it needs an API key.</span>
+        )}
       </div>
     </form>
   );
@@ -241,7 +255,7 @@ function LiveCheckPanel() {
       </dl>
       <p className={`notice ${demote ? "stop" : "ok"} small`} style={{ marginTop: 12 }}>
         {demote
-          ? `Steps back to Drafts for you: ${demote.reason.detail}`
+          ? `Back at Drafts for you: ${demote.reason.detail}`
           : check.decisions < check.sampleNeeded
             ? `Inside the prediction so far. Promotion needs ${check.sampleNeeded} live decisions, sized in advance to catch a doubled error rate, and then the owner's yes.`
             : "Inside the prediction over the full sample. The owner can now say yes."}
@@ -259,7 +273,7 @@ function EntryRow({ entry }: { entry: GatewayEntry }) {
   const corrected = state.corrections.find((c) => c.seq === entry.seq);
   const kind = undone ? "undone" : entry.routing.kind;
   const c = session.caseById(entry.caseId);
-  const right = truth && entry.decision.action !== null && (entry.decision.action === truth.action || (entry.decision.action === "escalate" && truth.personDecided));
+  const right = truth && isCorrect(entry.decision, truth);
 
   return (
     <>
@@ -295,7 +309,7 @@ function EntryRow({ entry }: { entry: GatewayEntry }) {
       {changing && !corrected && (
         <tr>
           <td colSpan={5}>
-            <ChangeForm entry={entry} submit="Save as a proposed rule" onDone={() => setChanging(false)} />
+            <ChangeForm entry={entry} submit="Save as a proposed rule" />
           </td>
         </tr>
       )}
@@ -304,9 +318,17 @@ function EntryRow({ entry }: { entry: GatewayEntry }) {
 }
 
 function Proposals() {
-  const { session, state } = useDemo();
+  const { session, state, manifest } = useDemo();
   const [open, setOpen] = useState(false);
+  const fit = useReplayFit();
+  const { replays, liveCost } = useCost();
   if (state.proposed.length === 0) return null;
+  const script = manifest?.script.corrections ?? [];
+  const recorded = state.corrections.length === script.length && script.every((r, i) => {
+    const c = state.corrections[i];
+    return c?.caseId === r.caseId && c.corrected === r.corrected && c.reason === r.reason;
+  });
+  const cost = replays && fit.matches && recorded ? null : liveCost("practice_rerun", session.plannedCalls().practice);
   const practice = state.practice;
   const allRight = practice?.results.filter((r) => r.correct === practice.tries).length ?? 0;
   return (
@@ -322,7 +344,7 @@ function Proposals() {
       ) : (
         <div className="actions">
           <button className="btn" onClick={() => void session.rerunPractice()} disabled={state.busy !== null}>Check that it works</button>
-          <span className="small muted">Claude redoes this week's payments with the new rule. Nothing is sent.</span>
+          <span className="small muted">Claude redoes this week's payments with the new rule. Nothing is sent.{cost && ` ${cost}`}</span>
         </div>
       )}
       <div><button className="btn quiet small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the details" : "Inspect the new rule"}</button></div>

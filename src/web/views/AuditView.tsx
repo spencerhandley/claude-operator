@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { auditEvents, CONNECTORS, connectorName, STAGES, WORK_AREAS, type AuditEvent, type ConnectorId } from "../../onboarding/company";
+import { auditEvents, CONNECTORS, connectorName, SECURITY_FINDINGS, STAGES, WORK_AREAS, type AuditEvent, type ConnectorId } from "../../onboarding/company";
 import { useDemo } from "../context";
 import { auditDone, connectedSet } from "../setup";
 import { int } from "../format";
@@ -32,6 +32,8 @@ export function AuditView() {
   const records = CONNECTORS.filter((c) => read.has(c.id)).reduce((s, c) => s + c.records, 0);
   const traced = played.filter((e) => e.stage === "link").length;
   const found = played.filter((e) => e.stage === "security" && e.source).length;
+  const gaps = SECURITY_FINDINGS.filter((f) => connected.has(f.source)).map((f) => setup.gaps[f.id]);
+  const handled = gaps.filter(Boolean).length;
   const unread = WORK_AREAS.filter((a) => a.needs.some((n) => !connected.has(n)));
 
   const steps = (
@@ -74,8 +76,8 @@ export function AuditView() {
         <section>
           <ul className="expect">
             <li><span className="n">{traced}</span><strong>Kinds of work Claude followed</strong><p>From start to finish, across your tools.</p></li>
-            <li><span className="n">{found}</span><strong>Security gaps to fix</strong><p>The urgent ones are on the next page.</p></li>
-            <li><span className="n">0</span><strong>Changes made</strong><p>Claude only looked.</p></li>
+            <li><span className="n">{found}</span><strong>Security gaps found</strong><p>{handled === 0 ? "The urgent ones are on the next page." : handled === found ? "Each one is fixed or with someone." : `You've acted on ${handled} of them.`}</p></li>
+            <li><span className="n">0</span><strong>Changes made</strong><p>{gaps.some((g) => g === "fixed" || g === "fixing") ? "Claude only looked. It started on fixes when you asked." : "Claude only looked."}</p></li>
           </ul>
         </section>
       )}

@@ -255,7 +255,7 @@ export interface SecurityFinding {
 
 /** Ranked by what an outsider could reach. */
 export const SECURITY_FINDINGS: readonly SecurityFinding[] = [
-  { id: "webhook", source: "stripe", reach: "Anyone on the internet", title: "Someone could fake a payment", detail: "Your billing system accepts “payment received” messages without checking who sent them. This has to be fixed before the trial week.", technical: "Payment webhook accepts unsigned events", fixIn: "github", fixed: "Your billing system now checks that each message really came from Stripe. Claude sent it a fake one, and it was refused." },
+  { id: "webhook", source: "stripe", reach: "Anyone on the internet", title: "Someone could fake a payment", detail: "Your billing system accepts “payment received” messages without checking who sent them. This has to be dealt with before the trial week.", technical: "Payment webhook accepts unsigned events", fixIn: "github", fixed: "Your billing system now checks that each message really came from Stripe. Claude sent it a fake one, and it was refused." },
   { id: "bucket", source: "github", reach: "Anyone on the internet", title: "Old invoices are open to anyone", detail: "3,100 invoice files from 2023 can be read without a login.", technical: "Storage bucket with old invoice PDFs is public", fixIn: "github", fixed: "The files now need a login. Claude tried to open one without a login and couldn't." },
   { id: "function", source: "github", reach: "Anyone on the internet", title: "Customer names can be looked up without a login", detail: "Anyone who guesses an account number can see the customer's name and size.", technical: "Export function has no login check", fixIn: "github", fixed: "Looking up a customer now needs a login. Claude tried without one and was turned away." },
   { id: "keys", source: "github", reach: "Anyone with a login", title: "An old password in your code still works", detail: "Someone with access to the code could send email as Fernhill.", technical: "Two keys in the commit history, one of them still active", fixIn: "github", fixed: "The old password no longer works, and the app that sends your email has a new one. Claude sent a test email to check." },
@@ -300,23 +300,22 @@ export const OFF_LIMITS = ["Changing prices", "Closing accounts", "Hiring, pay a
 export const PEOPLE = {
   billing: {
     name: "Priya Nair",
-    role: "Billing specialist",
-    today: "About 9 hours a week on failed payments",
     next: "Fixing annual-invoice errors before they go out",
   },
 } as const;
 
 /**
- * Week 7 of the simulated run, five weeks after the first live action. About 89
- * failed payments a month need neither a person nor an enterprise contact, so
- * five weeks bring about 103, one in five of them held out.
+ * Week 7 of the simulated run, five weeks after the first live action. In the
+ * last three months of the history, about 106 failed payments a month need
+ * neither a person nor an enterprise contact, so five weeks bring about 122,
+ * one in five of them held out.
  */
 export const WEEK_SEVEN = {
   date: "Monday, February 8, 2027",
   weeks: 5,
-  handled: 82,
-  handledRecovered: 59,
-  heldOut: 21,
-  heldOutRecovered: 12,
+  handled: 98,
+  handledRecovered: 70,
+  heldOut: 24,
+  heldOutRecovered: 14,
   corrections: 2,
 } as const;

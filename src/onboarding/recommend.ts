@@ -80,7 +80,7 @@ export interface HoldoutRead {
   high: number;
   /** The 95% interval excludes zero. */
   callable: boolean;
-  /** More weeks at this pace before the same gap could be called. */
+  /** More weeks at this pace until the same gap would just exclude zero. A gap this size has about even odds of being called by then. */
   weeksToGo: number;
 }
 

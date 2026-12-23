@@ -48,12 +48,28 @@ export interface ModelResponse {
 
 export interface ModelClient {
   readonly kind: "anthropic" | "replay" | "claude-code" | "spy";
-  call(request: ModelRequest, signal?: AbortSignal): Promise<ModelResponse>;
+  call(request: ModelRequest): Promise<ModelResponse>;
+}
+
+/**
+ * The model answered, and the answer can't be used: it declined, ran out of
+ * tokens or wasn't JSON. Kept apart from network errors because a test has to
+ * count these as wrong. It was still paid for, so it carries its usage.
+ */
+export class UnusableReplyError extends Error {
+  constructor(
+    readonly reason: "refusal" | "invalid_output",
+    message: string,
+    readonly response: Omit<ModelResponse, "output">,
+  ) {
+    super(message);
+    this.name = "UnusableReplyError";
+  }
 }
 
 export class ReplayMissError extends Error {
   constructor(readonly step: StepId) {
-    super(`No recorded answer for this ${step} request. Add an API key in Settings to run it live.`);
+    super(`No recorded answer for that in this demo. Add an API key in Settings and Claude will answer it live.`);
     this.name = "ReplayMissError";
   }
 }

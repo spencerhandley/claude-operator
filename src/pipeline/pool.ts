@@ -3,7 +3,7 @@
  * The first failure stops the rest from starting: with an API key each item
  * is a paid call, and the caller throws the results away.
  */
-export async function mapPool<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>, signal?: AbortSignal): Promise<R[]> {
+export async function mapPool<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
   let failed = false;
@@ -11,7 +11,6 @@ export async function mapPool<T, R>(items: readonly T[], limit: number, fn: (ite
     while (!failed && next < items.length) {
       const i = next++;
       try {
-        signal?.throwIfAborted();
         out[i] = await fn(items[i] as T, i);
       } catch (err) {
         failed = true;

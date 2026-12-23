@@ -63,8 +63,8 @@ export class RecordingClient implements ModelClient {
     this.kind = inner.kind;
   }
 
-  async call(r: ModelRequest, signal?: AbortSignal): Promise<ModelResponse> {
-    const res = await this.inner.call(r, signal);
+  async call(r: ModelRequest): Promise<ModelResponse> {
+    const res = await this.inner.call(r);
     this.entries[await requestKey(r)] = { step: r.step, output: res.output, usage: res.usage, latencyMs: res.latencyMs, model: res.model };
     return res;
   }
@@ -85,8 +85,8 @@ export class ReplayFirstClient implements ModelClient {
     this.kind = live.kind;
   }
 
-  async call(r: ModelRequest, signal?: AbortSignal): Promise<ModelResponse> {
+  async call(r: ModelRequest): Promise<ModelResponse> {
     if (await this.replay.has(r)) return this.replay.call(r);
-    return this.live.call(r, signal);
+    return this.live.call(r);
   }
 }

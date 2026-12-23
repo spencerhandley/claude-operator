@@ -62,10 +62,16 @@ export interface Progress {
 export interface Prerequisite {
   to: ViewId;
   need: string;
+  /** The step was open before, until a tool was disconnected. */
+  reconnect?: boolean;
 }
 
 /** The step that has to happen before this one can show anything true, or null. */
 export function prerequisite(view: ViewId, p: Progress): Prerequisite | null {
+  // Claude can't keep doing the job without the tools it works in.
+  if (p.accepted && !p.connected && GROUPS.some((g) => g.id === "job" && g.views.some((v) => v.id === view))) {
+    return { to: "connect", need: "Claude needs your billing, support and staff tools for this job. Connect them again to carry on.", reconnect: true };
+  }
   switch (view) {
     case "connect":
     case "calls":

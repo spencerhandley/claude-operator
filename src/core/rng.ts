@@ -18,7 +18,7 @@ export function mulberry32(seed: number): Rng {
   };
 }
 
-/** FNV-1a, for turning a string (a rule-set hash, a step name) into a seed. */
+/** FNV-1a, for turning a string (a case set and try number) into a seed. */
 export function seedFrom(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {

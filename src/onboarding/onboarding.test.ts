@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMPANY, generateFernhill, TRAINING_MONTHS } from "../data/fernhill";
+import { COMPANY, generateFernhill, HISTORY_MONTHS, TRAINING_MONTHS } from "../data/fernhill";
 import { ACTION_CODES } from "../core/types";
 import { auditEvents, CONNECTORS, FAILED_PAYMENTS, HOURS_PER_PERSON, LANES, REFUNDS, TEAMS, WEEK_SEVEN, WORK_AREAS, type ConnectorId } from "./company";
 import { rankAreas, readHoldout, recommend } from "./recommend";
@@ -59,14 +59,14 @@ describe("where to start", () => {
 describe("holdout", () => {
   it("won't call a gap whose interval includes zero", () => {
     const r = readHoldout(WEEK_SEVEN);
-    expect(r.difference).toBeCloseTo(0.15, 2);
+    expect(r.difference).toBeCloseTo(0.13, 2);
     expect(r.callable).toBe(false);
-    expect(r.weeksToGo).toBe(8);
+    expect(r.weeksToGo).toBe(9);
   });
 
-  it("handles about as many cases as five weeks of the generated history would bring", () => {
-    const training = generateFernhill().history.filter((c) => c.case.month <= TRAINING_MONTHS);
-    const eligible = training.filter((c) => c.label.action !== "escalate" && c.case.customer.plan !== "enterprise").length / TRAINING_MONTHS;
+  it("handles about as many cases as five weeks at the latest volume would bring", () => {
+    const recent = generateFernhill().history.filter((c) => c.case.month > TRAINING_MONTHS);
+    const eligible = recent.filter((c) => c.label.action !== "escalate" && c.case.customer.plan !== "enterprise").length / (HISTORY_MONTHS - TRAINING_MONTHS);
     const expected = (eligible * 12 * WEEK_SEVEN.weeks) / 52;
     expect(Math.abs(WEEK_SEVEN.handled + WEEK_SEVEN.heldOut - expected)).toBeLessThan(5);
   });
