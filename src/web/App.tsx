@@ -34,29 +34,29 @@ const GROUPS: { name: string; simulated: boolean; views: NavItem[] }[] = [
     name: "Set up",
     simulated: true,
     views: [
-      { id: "connect", title: "Connect services", sub: "Read-only access" },
-      { id: "audit", title: "Company audit", sub: "Claude reads across all of them" },
-      { id: "company", title: "Your week, mapped", sub: "Hours by team, plus security" },
-      { id: "start", title: "Where to start", sub: "One area, and the reasons" },
-      { id: "plan", title: "The plan", sub: "Goals, limits, signatures" },
+      { id: "connect", title: "Connect your tools", sub: "Claude can look, not touch" },
+      { id: "audit", title: "Look around", sub: "Claude sees how you work" },
+      { id: "company", title: "Where time goes", sub: "What Claude could take on" },
+      { id: "start", title: "Where to start", sub: "One small, safe job" },
+      { id: "plan", title: "Set your limits", sub: "You decide what it can do" },
     ],
   },
   {
-    name: "Prove it",
+    name: "Teach and test",
     simulated: false,
     views: [
-      { id: "history", title: "History", sub: "18 months of failed payments" },
-      { id: "rules", title: "House rules", sub: "Claude drafts, the owner reviews" },
-      { id: "promotion", title: "Promotion test", sub: "What to expect from Claude" },
-      { id: "trial", title: "Trial week", sub: "New cases through the gateway" },
+      { id: "history", title: "Past payments", sub: "What Claude learns from" },
+      { id: "rules", title: "House rules", sub: "Check what Claude learned" },
+      { id: "promotion", title: "Is it ready?", sub: "The test, and what to expect" },
+      { id: "trial", title: "Trial week", sub: "A first week, with limits" },
     ],
   },
   {
-    name: "Run",
+    name: "Up and running",
     simulated: true,
     views: [
-      { id: "week7", title: "Week 7", sub: "The Monday brief" },
-      { id: "next", title: "The next area", sub: "The audit, run again" },
+      { id: "week7", title: "Monday update", sub: "Seven weeks in" },
+      { id: "next", title: "What's next", sub: "The next job to hand over" },
     ],
   },
 ];
@@ -85,7 +85,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [generation],
   );
-  const [view, setView] = useState<ViewId>("connect")
+  const [view, setView] = useState<ViewId>("connect");
   const [setup, dispatch] = useReducer(setupReducer, INITIAL_SETUP);
   const [drawer, setDrawer] = useState(false);
   const state = useSyncExternalStore(session.subscribe, session.getState);
@@ -129,7 +129,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
           Claude Operator
         </span>
         <span className="pill">Concept<span className="long"> prototype, not an Anthropic product</span></span>
-        <span className="mode">{live ? `Live: ${settings.model}` : "Replaying recorded runs. No key needed."}</span>
+        <span className="mode">{live ? `Live: ${settings.model}` : "Playing back a recorded run"}</span>
         <div className="actions">
           <button className="btn quiet small" onClick={() => setDrawer(true)}>Settings</button>
           <button className="btn quiet small" onClick={() => { setGeneration((g) => g + 1); dispatch({ type: "reset" }); setView("connect"); }} disabled={state.busy !== null}>
@@ -149,7 +149,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
               <div key={g.name} className="nav-group">
                 <div className="nav-label">
                   <span>{g.name}</span>
-                  <span>{g.simulated ? "simulated" : "real model runs"}</span>
+                  <span>{g.simulated ? "simulated" : "real Claude answers"}</span>
                 </div>
                 <ol className="steps">
                   {g.views.map((v) => <NavButton key={v.id} item={v} n={ORDER.indexOf(v.id) + 1} current={view === v.id} onClick={() => setView(v.id)} />)}
@@ -157,16 +157,16 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
               </div>
             ))}
             <ol className="steps">
-              <NavButton item={{ id: "calls", title: "Calls and cost", sub: "Every model call, priced" }} current={view === "calls"} onClick={() => setView("calls")} />
+              <NavButton item={{ id: "calls", title: "AI cost", sub: "What each step used" }} current={view === "calls"} onClick={() => setView("calls")} />
             </ol>
           </nav>
           {hasArea && <div>
-            <div className="ladder-label">Where this area sits</div>
+            <div className="ladder-label">How much Claude does</div>
             <div className="ladder">
               {(["watching", "drafts", "handles", "off_limits"] as Step[]).map((s) => (
                 <div key={s} className={`rung${state.area.step === s ? " here" : ""}${trialStep === s ? " trial" : ""}${s === "off_limits" ? " off" : ""}`}>
                   <span>{STEP_LABELS[s]}</span>
-                  {trialStep === s ? <span>trial earned</span> : s === "handles" && <span>under ${state.area.amountLimitUsd}</span>}
+                  {trialStep === s ? <span>on trial</span> : s === "handles" && <span>up to ${state.area.amountLimitUsd}</span>}
                 </div>
               ))}
             </div>
@@ -175,16 +175,16 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
         <main>
           {state.busy && (
             <div className="notice ok" role="status" style={{ marginBottom: 20 }}>
-              {state.busy.label}: {state.busy.done} of {state.busy.total} calls
+              Claude is working. {Math.round((100 * state.busy.done) / Math.max(1, state.busy.total))}% done
               <div className="progress"><div style={{ width: `${(100 * state.busy.done) / Math.max(1, state.busy.total)}%` }} /></div>
             </div>
           )}
           {state.error && <div className="notice stop" role="alert" style={{ marginBottom: 20 }}>{state.error}</div>}
           {group?.simulated && (
             <p className="sim-bar">
-              <strong>Simulated.</strong> {view === "week7" || view === "next"
-                ? "This shows a later version of the product, with made-up results."
-                : "Nothing here connects to a real account. Steps 6 to 9 use real model runs."}
+              <strong>This is a demo.</strong> {view === "week7" || view === "next"
+                ? "This page shows how it could look later, with made-up results."
+                : "Nothing here connects to a real account, and the company is made up."}
             </p>
           )}
           {view === "connect" && <ConnectView />}

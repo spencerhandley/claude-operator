@@ -28,20 +28,20 @@ export const CONNECTORS: readonly Connector[] = [
   {
     id: "stripe", name: "Stripe", kind: "Billing", required: true,
     ask: "Start with billing. It records what happened to every invoice, so it's the easiest place to check Claude's work against your team's.",
-    reads: "Invoices, charges, declines, refunds, webhook settings",
+    reads: "Invoices, payments, refunds and account settings",
     leavesAlone: "Card numbers and bank details",
     records: 61_480, found: "61,480 invoices, 2,105 of them failed at least once",
   },
   {
     id: "zendesk", name: "Zendesk", kind: "Support tickets", required: true,
     ask: "Tickets come next. They show what customers said and which person stepped in when billing went wrong.",
-    reads: "Tickets, tags, macros, assignment history",
-    leavesAlone: "Attachments and private agent notes",
+    reads: "Customer questions, your saved replies and who answered",
+    leavesAlone: "Attachments and private staff notes",
     records: 52_900, found: "52,900 tickets over 18 months",
   },
   {
-    id: "google", name: "Google Workspace", kind: "Directory and calendars", required: true,
-    ask: "The directory tells Claude who is on which team. Calendars add how much of the week goes to meetings.",
+    id: "google", name: "Google Workspace", kind: "Staff list and calendars", required: true,
+    ask: "This tells Claude who is on which team and how much of the week goes to meetings.",
     reads: "Names, titles, managers, meeting lengths",
     leavesAlone: "Email, documents, meeting titles marked private",
     records: 240, found: "240 people in 6 teams",
@@ -55,31 +55,31 @@ export const CONNECTORS: readonly Connector[] = [
   },
   {
     id: "hubspot", name: "HubSpot", kind: "Sales and renewals", required: false,
-    ask: "This adds sales and customer success to the map, including renewals.",
-    reads: "Deals, stages, owners, renewal dates",
+    ask: "This lets Claude see your sales and renewals work too.",
+    reads: "Deals, who owns them and renewal dates",
     leavesAlone: "Call recordings and personal phone numbers",
     records: 18_700, found: "18,700 deals and renewals",
   },
   {
     id: "github", name: "GitHub", kind: "Code", required: false,
-    ask: "With code access, the security baseline covers what an outsider could reach in your product.",
-    reads: "Repositories, pull requests, dependency files",
-    leavesAlone: "Secret values. Claude reports where a key leaked and never copies it",
-    records: 41, found: "41 repositories, 12 deployed services",
+    ask: "This lets Claude check your product for security gaps. Skip it if you don't build software.",
+    reads: "Your code and its change history",
+    leavesAlone: "Passwords. Claude tells you where one leaked and never copies it",
+    records: 41, found: "41 code projects, 12 of them live",
   },
   {
     id: "netsuite", name: "NetSuite", kind: "Accounting", required: false,
-    ask: "Accounting shows how long the month-end close takes and who it waits on.",
-    reads: "Journal entries, close checklists, approvals",
-    leavesAlone: "Payroll journals",
-    records: 96_200, found: "96,200 entries across 18 closes",
+    ask: "This shows how long it takes to close the books each month, and what holds it up.",
+    reads: "Accounting entries, checklists and approvals",
+    leavesAlone: "Payroll",
+    records: 96_200, found: "96,200 entries over 18 months",
   },
   {
-    id: "snowflake", name: "Snowflake", kind: "Data warehouse", required: false,
-    ask: "The warehouse is last. It lets Claude check the other systems' counts against your own reporting.",
-    reads: "Table names, row counts, scheduled reports",
-    leavesAlone: "Columns tagged as customer data",
-    records: 212, found: "212 tables, 38 scheduled reports",
+    id: "snowflake", name: "Snowflake", kind: "Company reports", required: false,
+    ask: "This one is last. Claude uses it to check its numbers against your own reports.",
+    reads: "Report names, totals and schedules",
+    leavesAlone: "Anything marked as customer data",
+    records: 212, found: "212 data tables, 38 regular reports",
   },
 ];
 
@@ -113,8 +113,8 @@ export const TEAMS: readonly Team[] = [
     id: "engineering", name: "Engineering", people: 82, source: "github",
     hours: { own: 310, draft: 980, people: 1640, stop: 186 },
     examples: [
-      { lane: "own", work: "Dependency updates", hours: 44, evidence: "1,730 merged update pull requests" },
-      { lane: "draft", work: "First-pass code review", hours: 390, evidence: "Review timestamps on 9,400 pull requests" },
+      { lane: "own", work: "Routine software updates", hours: 44, evidence: "1,730 updates made" },
+      { lane: "draft", work: "First-pass code review", hours: 390, evidence: "Review times on 9,400 code changes" },
       { lane: "stop", work: "Status meetings that repeat the ticket board", hours: 96, evidence: "11 recurring meetings with no linked decisions" },
     ],
   },
@@ -122,9 +122,9 @@ export const TEAMS: readonly Team[] = [
     id: "support", name: "Support", people: 48, source: "zendesk",
     hours: { own: 620, draft: 540, people: 560, stop: 104 },
     examples: [
-      { lane: "own", work: "First replies to common questions", hours: 410, evidence: "52,900 tickets, 61% answered with a macro" },
+      { lane: "own", work: "First replies to common questions", hours: 410, evidence: "52,900 tickets, 61% answered with a saved reply" },
       { lane: "draft", work: "Replies about bugs and outages", hours: 230, evidence: "Tickets that link to an engineering issue" },
-      { lane: "people", work: "Upset or at-risk customers", hours: 210, evidence: "Tickets reassigned to a team lead" },
+      { lane: "people", work: "Upset or at-risk customers", hours: 210, evidence: "Tickets handed to a team lead" },
     ],
   },
   {
@@ -190,29 +190,29 @@ export const WORK_AREAS: readonly WorkArea[] = [
   {
     id: FAILED_PAYMENTS, name: "Failed payments", team: "Finance", needs: ["stripe", "zendesk"],
     sealedCases: 404, agreement: 0.98, agreementNote: "The team handled matching cases the same way 98% of the time",
-    actions: "8 actions: retry, email, pause or ask", result: "Dollars recovered, against a holdout",
+    actions: "8 actions: retry, email, pause or ask", result: "Dollars recovered, compared with a group Claude leaves alone",
     tier: "customer_or_money", hoursPerWeek: 9,
   },
   {
     id: REFUNDS, name: "Refund requests", team: "Finance", needs: ["stripe", "zendesk"],
     sealedCases: 214, agreement: 0.84, agreementNote: "Two-currency orders were refunded two ways, 11 and 7",
-    actions: "4 actions: full, partial, decline or ask", result: "Refunds reopened, against a holdout",
+    actions: "4 actions: full, partial, decline or ask", result: "Refunds reopened, compared with a group Claude leaves alone",
     tier: "customer_or_money", hoursPerWeek: 11,
   },
   {
-    id: "lead-routing", name: "Lead routing", team: "Sales", needs: ["hubspot"],
+    id: "lead-routing", name: "Assigning new leads", team: "Sales", needs: ["hubspot"],
     sealedCases: 1830, agreement: 0.81, agreementNote: "Reps swap 19% of leads after they're assigned",
-    actions: "6 actions, one for each rep group", result: "Leads that book a call, against a holdout",
+    actions: "6 actions, one for each rep group", result: "Leads that book a call, compared with a group Claude leaves alone",
     tier: "one_click_undo", hoursPerWeek: 26,
   },
   {
     id: "first-replies", name: "First replies to tickets", team: "Support", needs: ["zendesk"],
     sealedCases: 8820, agreement: 0.71, agreementNote: "Tone is a judgment call. Two leads agreed on 71% of a sample",
-    actions: null, result: "Reopened tickets, against a holdout",
+    actions: null, result: "Reopened tickets, compared with a group Claude leaves alone",
     tier: "customer_or_money", hoursPerWeek: 410,
   },
   {
-    id: "dependency-updates", name: "Dependency updates", team: "Engineering", needs: ["github"],
+    id: "dependency-updates", name: "Software updates", team: "Engineering", needs: ["github"],
     sealedCases: 288, agreement: 0.95, agreementNote: "95% of updates were merged without a change",
     actions: "3 actions: merge, hold or ask", result: null,
     tier: "code_or_data", hoursPerWeek: 44,
@@ -220,7 +220,7 @@ export const WORK_AREAS: readonly WorkArea[] = [
   {
     id: "renewal-outreach", name: "Renewal outreach", team: "Customer success", needs: ["hubspot"],
     sealedCases: 420, agreement: 0.66, agreementNote: "Each manager runs renewals their own way",
-    actions: null, result: "Renewal rate, against a holdout",
+    actions: null, result: "Renewal rate, compared with a group Claude leaves alone",
     tier: "customer_or_money", hoursPerWeek: 120,
   },
   {
@@ -243,25 +243,27 @@ export interface SecurityFinding {
   reach: "Anyone on the internet" | "Anyone with a login" | "Needs another failure first";
   title: string;
   detail: string;
+  /** What to hand the person who fixes it. */
+  technical: string;
 }
 
 /** Ranked by what an outsider could reach. */
 export const SECURITY_FINDINGS: readonly SecurityFinding[] = [
-  { id: "webhook", source: "stripe", reach: "Anyone on the internet", title: "Payment webhook accepts unsigned events", detail: "Someone who finds the address could post a fake “payment succeeded”. This one has to be fixed before the failed-payments trial." },
-  { id: "bucket", source: "github", reach: "Anyone on the internet", title: "Storage bucket with old invoice PDFs is open", detail: "3,100 files from 2023 can be listed and read without a login." },
-  { id: "function", source: "github", reach: "Anyone on the internet", title: "Export function has no login check", detail: "It returns account names and seat counts for any account number." },
-  { id: "keys", source: "github", reach: "Anyone with a login", title: "Two keys in the commit history", detail: "One is revoked. The other still works and can send email as Fernhill." },
-  { id: "twostep", source: "zendesk", reach: "Needs another failure first", title: "Support logins without two-step sign-in", detail: "14 of 48 agents, including 2 admins." },
-  { id: "deps", source: "github", reach: "Needs another failure first", title: "17 dependencies with known vulnerabilities", detail: "2 of them are in code that handles outside requests." },
+  { id: "webhook", source: "stripe", reach: "Anyone on the internet", title: "Someone could fake a payment", detail: "Your billing system accepts “payment received” messages without checking who sent them. This has to be fixed before the trial week.", technical: "Payment webhook accepts unsigned events" },
+  { id: "bucket", source: "github", reach: "Anyone on the internet", title: "Old invoices are open to anyone", detail: "3,100 invoice files from 2023 can be read without a login.", technical: "Storage bucket with old invoice PDFs is public" },
+  { id: "function", source: "github", reach: "Anyone on the internet", title: "Customer names can be looked up without a login", detail: "Anyone who guesses an account number can see the customer's name and size.", technical: "Export function has no login check" },
+  { id: "keys", source: "github", reach: "Anyone with a login", title: "An old password in your code still works", detail: "Someone with access to the code could send email as Fernhill.", technical: "Two keys in the commit history, one of them still active" },
+  { id: "twostep", source: "zendesk", reach: "Needs another failure first", title: "Some support logins need only a password", detail: "14 of 48 people, including 2 admins, haven't turned on two-step sign-in.", technical: "Two-step sign-in isn't enforced" },
+  { id: "deps", source: "github", reach: "Needs another failure first", title: "Some of your software needs updating", detail: "17 parts have known security problems, and 2 of them face the internet.", technical: "17 dependencies with known vulnerabilities, 2 in request handling" },
 ];
 
 export type StageId = "inventory" | "security" | "link" | "map" | "score";
 export const STAGES: readonly { id: StageId; name: string }[] = [
-  { id: "inventory", name: "Take inventory" },
-  { id: "security", name: "Security baseline" },
-  { id: "link", name: "Follow work across systems" },
-  { id: "map", name: "Map the week" },
-  { id: "score", name: "Score where to start" },
+  { id: "inventory", name: "Read your tools" },
+  { id: "security", name: "Check security" },
+  { id: "link", name: "Follow the work" },
+  { id: "map", name: "Add up the hours" },
+  { id: "score", name: "Pick where to start" },
 ];
 
 export interface AuditEvent {
@@ -281,9 +283,9 @@ export function auditEvents(connected: ReadonlySet<ConnectorId>): AuditEvent[] {
     ...on.map((c): AuditEvent => ({ stage: "inventory", source: c.id, text: `${c.name}: ${c.found}` })),
     { stage: "security", text: "Checking what someone outside the company could reach" },
     ...findings.map((f): AuditEvent => ({ stage: "security", source: f.source, text: `Found: ${f.title.charAt(0).toLowerCase()}${f.title.slice(1)}` })),
-    ...areas.map((a): AuditEvent => ({ stage: "link", area: a.id, text: `${a.name}: traced through ${a.needs.map(connectorName).join(" and ")}` })),
+    ...areas.map((a): AuditEvent => ({ stage: "link", area: a.id, text: `${a.name}: followed through ${a.needs.map(connectorName).join(" and ")}` })),
     { stage: "map", text: `Adding up the week for ${teams.length} of ${TEAMS.length} teams, by team and never by person` },
-    { stage: "score", text: `Checking ${areas.length} areas for volume, agreement, actions and a result to measure` },
+    { stage: "score", text: `Comparing ${areas.length} kinds of work to find a safe place to start` },
   ];
 }
 
@@ -305,7 +307,6 @@ export const PEOPLE = {
     role: "Billing specialist",
     today: "About 9 hours a week on failed payments",
     next: "Fixing annual-invoice errors before they go out",
-    start: "January 4, 2027",
   },
 } as const;
 

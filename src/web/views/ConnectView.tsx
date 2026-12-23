@@ -22,10 +22,10 @@ export function ConnectView() {
   return (
     <>
       <header className="page-head">
-        <h1>Connect the services Fernhill already uses</h1>
+        <h1>Connect the tools you already use</h1>
         <p>
-          Claude reads them to learn how the company works, then suggests one area to take on first. Access is read-only until the leadership team
-          signs a plan.
+          Claude looks through them to learn how your company works, then suggests one job to start with. It can look but can't change anything, and
+          you can disconnect at any time.
         </p>
       </header>
 
@@ -38,20 +38,20 @@ export function ConnectView() {
               <button className="btn" onClick={() => setOpen(next.id)} disabled={setup.connecting !== null || open === next.id}>
                 Connect {next.name}
               </button>
-              {ready && <button className="btn quiet" onClick={() => go("audit")} disabled={setup.connecting !== null}>Go to the audit with {setup.connected.length} connected</button>}
+              {ready && <button className="btn quiet" onClick={() => go("audit")} disabled={setup.connecting !== null}>Continue with these {setup.connected.length}</button>}
               <button className="btn quiet" onClick={() => { setOpen(null); dispatch({ type: "connect_all" }); }}>Connect all {CONNECTORS.length}</button>
             </div>
             <p className="small muted">
               {ready
-                ? "You can start the audit now. Each service you add lets it cover more of the company."
-                : `The audit needs ${requiredLeft} more ${requiredLeft === 1 ? "service" : "services"} before it can start.`}
+                ? "That's enough to start. Each tool you add lets Claude see more of the company."
+                : `Claude needs ${requiredLeft} more ${requiredLeft === 1 ? "tool" : "tools"} to get started. The rest are optional.`}
             </p>
           </>
         ) : (
           <>
-            <h2>All {CONNECTORS.length} services are connected</h2>
-            <p>Claude can now follow a piece of work from one system to the next.</p>
-            <div className="actions"><button className="btn" onClick={() => go("audit")}>Go to the audit</button></div>
+            <h2>You're all connected</h2>
+            <p>Claude can now see how work moves through your company.</p>
+            <div className="actions"><button className="btn" onClick={() => go("audit")}>Continue</button></div>
           </>
         )}
       </section>
@@ -67,7 +67,7 @@ export function ConnectView() {
                   <span className="tile" aria-hidden="true">{c.name.charAt(0)}</span>
                   <div>
                     <h3>{c.name}</h3>
-                    <span className="small muted">{c.kind}{c.required && !on ? ", needed for the audit" : ""}</span>
+                    <span className="small muted">{c.kind}{on ? "" : c.required ? ", needed to start" : ", optional"}</span>
                   </div>
                   <span className="small">{on ? c.found : pending ? "Connecting…" : ""}</span>
                   {on ? (
@@ -79,14 +79,14 @@ export function ConnectView() {
                 {open === c.id && (
                   <div className="consent">
                     <dl>
-                      <dt>Claude will read</dt><dd>{c.reads}</dd>
-                      <dt>It won't read</dt><dd>{c.leavesAlone}</dd>
-                      <dt>Access</dt><dd>Read-only. An admin can remove it at any time.</dd>
+                      <dt>Claude will see</dt><dd>{c.reads}</dd>
+                      <dt>It won't see</dt><dd>{c.leavesAlone}</dd>
+                      <dt>Access</dt><dd>Look only. You can remove it at any time.</dd>
                     </dl>
                     <div className="actions">
-                      <button className="btn small" onClick={() => allow(c)}>Allow read-only access</button>
+                      <button className="btn small" onClick={() => allow(c)}>Allow Claude to look</button>
                       <button className="btn quiet small" onClick={() => setOpen(null)}>Cancel</button>
-                      <span className="small muted">No sign-in opens. This is a stand-in.</span>
+                      <span className="small muted">This is a demo, so no real sign-in opens.</span>
                     </div>
                   </div>
                 )}
@@ -97,8 +97,8 @@ export function ConnectView() {
       </section>
 
       <section>
-        <div className="section-head"><h2>Kept out unless an owner opts in</h2></div>
-        <p>{KEPT_OUT.map((k, i) => (i === 0 || k.startsWith("HR") ? k : k.charAt(0).toLowerCase() + k.slice(1))).join(", ")}. Everyone at Fernhill can see what was read about their own work, and correct it.</p>
+        <div className="section-head"><h2>Private unless you say otherwise</h2></div>
+        <p>{KEPT_OUT.map((k, i) => (i === 0 || k.startsWith("HR") ? k : k.charAt(0).toLowerCase() + k.slice(1))).join(", ")}. Everyone on your team can see what Claude read about their work, and correct it.</p>
       </section>
 
       <section>

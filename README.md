@@ -27,27 +27,29 @@ Other scripts:
 
 Fernhill is a fictional 240-person software company. Its billing team has 18 months of failed payments on record (2,105 cases), each with what the team did: retry in 1, 3 or 5 days, send one of three emails, pause collection, or hand it to a person.
 
+Every page is written for an owner who has never used an AI agent. It gives a plain answer and one main button, and an Inspect button opens the evidence behind it.
+
 Set up (simulated)
 
-1. Connect services. Claude suggests which of eight services to connect next and shows what it would read. Three are needed for the audit. Nothing contacts a real account.
-2. Company audit. A playback of the traversal: inventory, security baseline, following work across systems, and scoring.
-3. Your week, mapped. Hours by team, split by what Claude could handle, what it could draft, what stays with people and what to stop.
-4. Where to start. Each area is scored on four checks, and failed payments is the one that passes them all. The scoring is real code in `src/onboarding/recommend.ts`.
-5. The plan. Goals, limits, who is affected and two signatures. The bar and dollar limit chosen here are enforced in steps 8 and 9.
+1. Connect your tools. Claude suggests which of eight to connect next and shows what it would see. Three are needed to start. Nothing contacts a real account.
+2. Look around. A playback of Claude reading the tools, checking security, following work across systems and adding up the hours. Inspect shows the full log.
+3. Where time goes. Hours split by what Claude could handle, what it could draft, what stays with people and what to stop, plus the security gaps to fix soon. Inspect breaks this down by team.
+4. Where to start. Failed payments, with three reasons. Inspect shows every job scored on four checks. The scoring is real code in `src/onboarding/recommend.ts`.
+5. Set your limits. Goals, a dollar limit, a pass mark and two signatures. The limits chosen here are enforced in steps 8 and 9.
 
-Prove it (real model runs)
+Teach and test (real Claude answers)
 
-6. History. Months 1 to 15 are training. Months 16 to 18 (404 cases) sit in a sealed vault.
-7. House rules. Claude reads the 1,701 training cases in one call and drafts the rules the team was following, each citing at least three training cases. The owner keeps, edits or strikes each one.
-8. Promotion test. The vault opens once. Claude decides every sealed case 16 times with the reviewed rules. The page tells the owner in plain words what a typical month would look like and what happens when Claude gets one wrong. An inspect button opens the evidence: pass^1, pass^16, the Wilson lower bound on pass^16 against the owner's bar, and the pass^k curve next to pass@k. The slice then retires.
-9. Trial week. 36 new cases go through the gateway. Inside the limits, actions run; above the amount limit they wait for approval; disputes and enterprise accounts hit hard rules. "I'd change it" with a reason becomes a proposed rule, and the practice suite reruns without touching the sealed months.
+6. Past payments. Months 1 to 15 are training. Months 16 to 18 (404 cases) sit in a sealed vault.
+7. House rules. Claude reads the 1,701 training cases in one call and drafts the rules the team was following, each citing at least three training cases. The page shows them in everyday words, asks the owner the one question the history couldn't settle, and lets them change or remove any rule. Details shows a rule's exact wording and its cases. The everyday wording is display only (`src/web/plain.ts`), and a test checks that it covers every recorded rule.
+8. Is it ready? The promotion test. The vault opens once. Claude decides every sealed case 16 times with the reviewed rules. The page tells the owner what a typical month would look like and what happens when Claude gets one wrong. Inspect opens pass^1, pass^16, the Wilson lower bound on pass^16 against the owner's bar, and the pass^k curve next to pass@k. The slice then retires.
+9. Trial week. 36 new cases go through the gateway. Inside the limits, actions run; above the amount limit they wait for approval; disputes and enterprise accounts hit hard rules. The page shows what Claude did alone, what needs a yes and one question. The owner's answer becomes a proposed rule, and the practice suite reruns without touching the sealed months. Inspect has the gateway log, where any decision can be undone or changed.
 
-Run (simulated)
+Up and running (simulated)
 
-10. Week 7. The Monday brief, two decisions for the owner, and a holdout result that is still too small to call.
-11. The next area. The checks run again. Settling the refund rule in week 7 is what makes refunds ready.
+10. Monday update. Claude's weekly message, two questions for the owner, and a holdout result that is still too small to call.
+11. What's next. The checks run again. Settling the refund rule in step 10 is what makes refunds ready.
 
-Calls and cost lists every model call with its tokens, list-price cost and model time. The connect screen has a button that skips to step 6.
+AI cost lists every model call with its tokens, list-price cost and model time. The first screen has a button that skips to step 6.
 
 The recorded run uses `claude-opus-5-5`: high effort to draft rules, low effort to apply them, medium to turn a correction into a rule.
 

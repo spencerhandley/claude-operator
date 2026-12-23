@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
-import { auditEvents, CONNECTORS, connectorName, SECURITY_FINDINGS, STAGES, WORK_AREAS, type AuditEvent, type ConnectorId } from "../../onboarding/company";
+import { useEffect } from "react";
+import { auditEvents, CONNECTORS, connectorName, STAGES, WORK_AREAS, type AuditEvent, type ConnectorId } from "../../onboarding/company";
 import { useDemo } from "../context";
 import { auditDone, canAudit, connectedSet } from "../setup";
 import { int } from "../format";
+import { Inspect } from "../Inspect";
 import { Gate } from "./Gate";
 
 const STEP_MS = 480;
@@ -14,7 +15,6 @@ export function AuditView() {
   const step = setup.auditStep;
   const running = step !== null && step < events.length;
   const done = auditDone(setup);
-  const log = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
     if (!running) return;
@@ -22,13 +22,9 @@ export function AuditView() {
     return () => clearInterval(t);
   }, [running, dispatch]);
 
-  useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [step]);
-
   if (!canAudit(setup)) {
     const need = CONNECTORS.filter((c) => c.required && !connected.has(c.id)).map((c) => c.name);
-    return <Gate title="Company audit" need={`The audit still needs ${need.join(" and ")}.`} to="connect" action="Connect services" />;
+    return <Gate title="Let Claude look around" need={`Claude needs ${need.join(" and ")} to get started.`} to="connect" action="Connect your tools" />;
   }
 
   const played = events.slice(0, step ?? 0);
@@ -42,17 +38,35 @@ export function AuditView() {
   return (
     <>
       <header className="page-head">
-        <h1>{done ? "The audit is finished" : "Audit the whole company"}</h1>
+        <h1>{done ? "Claude has finished looking around" : running ? "Claude is looking around" : "Let Claude look around your company"}</h1>
         <p>
-          Claude reads the {connected.size} connected services, checks what an outsider could reach, and follows each kind of work from one system
-          to the next. A real audit would take about a week. This playback takes about {Math.round((events.length * STEP_MS) / 1000)} seconds.
+          {done
+            ? "Here's what it found. Nothing in your tools was changed."
+            : `Claude goes through your ${connected.size} connected tools to see how work gets done, and checks for security gaps on the way. It would take about a week in real life. This demo takes ${Math.round((events.length * STEP_MS) / 1000)} seconds.`}
         </p>
       </header>
 
       {step === null && (
         <section className="actions">
-          <button className="btn" onClick={() => dispatch({ type: "audit_start" })}>Start the audit</button>
-          <span className="small muted">Read-only. It changes nothing in any system.</span>
+          <button className="btn" onClick={() => dispatch({ type: "audit_start" })}>Start</button>
+          <span className="small muted">Claude only looks. It won't change anything.</span>
+        </section>
+      )}
+
+      {done && (
+        <section>
+          <ul className="expect">
+            <li><span className="n">{traced}</span><strong>Kinds of work Claude followed</strong><p>From start to finish, across your tools.</p></li>
+            <li><span className="n">{found}</span><strong>Security gaps to fix</strong><p>You'll see the urgent ones next.</p></li>
+            <li><span className="n">0</span><strong>Changes made</strong><p>Claude only looked.</p></li>
+          </ul>
+        </section>
+      )}
+
+      {done && (
+        <section className="actions">
+          <button className="btn" onClick={() => go("company")}>See what Claude found</button>
+          {unread.length > 0 && <button className="btn quiet" onClick={() => go("connect")}>Connect more tools</button>}
         </section>
       )}
 
@@ -67,47 +81,34 @@ export function AuditView() {
                 return <li key={s.id} className={status.toLowerCase()}><strong>{s.name}</strong><span>{status}</span></li>;
               })}
             </ol>
+            {running && (
+              <div className="now">
+                <p className="small muted">{current?.text}</p>
+                <button className="btn quiet small" onClick={() => dispatch({ type: "audit_finish" })}>Skip to the end</button>
+              </div>
+            )}
           </section>
           <section>
+            <div className="trace-head small muted"><span>Your tools</span><span>Work Claude followed</span></div>
             <Trace connected={connected} played={played} current={running ? current : undefined} />
-          </section>
-          <section>
-            <dl className="facts">
-              <div><dt>Records read</dt><dd>{int(records)}</dd></div>
-              <div><dt>Kinds of work traced</dt><dd>{traced}</dd></div>
-              <div><dt>Security findings</dt><dd>{found}</dd></div>
-              <div><dt>Changes made</dt><dd>0</dd></div>
-            </dl>
-          </section>
-          <section>
-            <div className="section-head">
-              <h2>What Claude did</h2>
-              {running && <button className="btn quiet small" onClick={() => dispatch({ type: "audit_finish" })}>Show the finished audit</button>}
-            </div>
-            <ol className="audit-log" ref={log} tabIndex={0} aria-label="Audit log">
-              {played.map((e, i) => (
-                <li key={i}><span className="muted">{STAGES.find((s) => s.id === e.stage)?.name}</span><span>{e.text}</span></li>
-              ))}
-            </ol>
           </section>
         </>
       )}
 
       {done && (
-        <>
-          {unread.length > 0 && (
-            <section>
-              <p className="notice small">
-                Not covered: {unread.map((a) => a.name.toLowerCase()).join(", ")}. Connect {[...new Set(unread.flatMap((a) => a.needs))].filter((n) => !connected.has(n)).map(connectorName).join(", ")} to include
-                them. <button className="btn quiet small" onClick={() => go("connect")}>Add a service</button>
-              </p>
-            </section>
-          )}
-          <section className="actions">
-            <button className="btn" onClick={() => go("company")}>See Fernhill's week</button>
-            <span className="small muted">{SECURITY_FINDINGS.filter((f) => connected.has(f.source)).length} security findings are on the same page.</span>
+        <Inspect label="Inspect everything Claude did">
+          <section>
+            <p className="small muted" style={{ marginBottom: 10 }}>
+              Claude read {int(records)} records.
+              {unread.length > 0 && ` It couldn't follow ${unread.map((a) => a.name.toLowerCase()).join(", ")} without ${[...new Set(unread.flatMap((a) => a.needs))].filter((n) => !connected.has(n)).map(connectorName).join(", ")}.`}
+            </p>
+            <ol className="audit-log" tabIndex={0} aria-label="Everything Claude did">
+              {played.map((e, i) => (
+                <li key={i}><span className="muted">{STAGES.find((s) => s.id === e.stage)?.name}</span><span>{e.text}</span></li>
+              ))}
+            </ol>
           </section>
-        </>
+        </Inspect>
       )}
     </>
   );

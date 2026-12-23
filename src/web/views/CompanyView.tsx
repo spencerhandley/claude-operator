@@ -1,77 +1,98 @@
 import { useState } from "react";
-import { CONNECTORS, connectorName, HOURS_PER_PERSON, LANE_LABELS, LANES, SECURITY_FINDINGS, TEAMS, type Team } from "../../onboarding/company";
+import { CONNECTORS, connectorName, HOURS_PER_PERSON, LANE_LABELS, LANES, SECURITY_FINDINGS, TEAMS, type Lane, type Team } from "../../onboarding/company";
 import { useDemo } from "../context";
 import { auditDone, connectedSet } from "../setup";
 import { int } from "../format";
+import { Inspect } from "../Inspect";
 import { Gate } from "./Gate";
+
+const LANE_PLAIN: Record<Lane, string> = {
+  own: "Routine work with clear rules, such as failed payments.",
+  draft: "Claude writes the first version and your team finishes it.",
+  people: "Conversations, judgment calls and anything you keep off limits.",
+  stop: "Work nobody seems to use, such as a report no one opens.",
+};
 
 export function CompanyView() {
   const { setup, go } = useDemo();
   const [open, setOpen] = useState<string | null>("finance");
   const connected = connectedSet(setup);
-  if (!auditDone(setup)) return <Gate title="Your week, mapped" need="The audit fills in this page." to="audit" action="Go to the audit" />;
+  if (!auditDone(setup)) return <Gate title="Where the time goes" need="Claude fills in this page after it looks around." to="audit" action="Let Claude look around" />;
 
   const readTeams = TEAMS.filter((t) => connected.has(t.source));
   const total = readTeams.reduce((s, t) => s + t.people * HOURS_PER_PERSON, 0);
-  const lane = (l: (typeof LANES)[number]) => readTeams.reduce((s, t) => s + t.hours[l], 0);
+  const lane = (l: Lane) => readTeams.reduce((s, t) => s + t.hours[l], 0);
   const widest = Math.max(...TEAMS.map((t) => t.people));
   const findings = SECURITY_FINDINGS.filter((f) => connected.has(f.source));
+  const urgent = findings.filter((f) => f.reach === "Anyone on the internet");
   const codeRead = connected.has("github");
 
   return (
     <>
       <header className="page-head">
-        <h1>Where Fernhill's week goes</h1>
+        <h1>Claude could take on about {int(lane("own"))} hours of work a week</h1>
         <p>
-          About {int(total)} hours a week across {readTeams.length} {readTeams.length === 1 ? "team" : "teams"}. Claude counts work by team and never by person. These are estimates until
-          each team lead has checked their part.
+          Your {readTeams.length === TEAMS.length ? "teams work" : `${readTeams.length} connected teams work`} about {int(total)} hours a week. This is Claude's estimate of who could do what. You decide what it
+          gets to do, and it starts with one small job.
         </p>
       </header>
 
       <section>
-        <dl className="facts">
+        <span className="lanes whole" role="img" aria-label={LANES.map((l) => `${LANE_LABELS[l]} ${int(lane(l))} hours`).join(", ")}>
+          {LANES.map((l) => <i key={l} className={l} style={{ flexGrow: lane(l) }} />)}
+        </span>
+        <ul className="expect pairs">
           {LANES.map((l) => (
-            <div key={l}><dt><i className={`swatch ${l}`} />{LANE_LABELS[l]}</dt><dd>{int(lane(l))} h</dd></div>
-          ))}
-        </dl>
-      </section>
-
-      <section>
-        <ul className="teams">
-          {TEAMS.map((t) => (
-            <TeamRow key={t.id} team={t} read={connected.has(t.source)} widest={widest} open={open === t.id} onToggle={() => setOpen(open === t.id ? null : t.id)} />
+            <li key={l}><span className="n">{int(lane(l))}<small> hours</small></span><strong><i className={`swatch ${l}`} />{LANE_LABELS[l]}</strong><p>{LANE_PLAIN[l]}</p></li>
           ))}
         </ul>
       </section>
 
-      <section>
-        <div className="section-head">
-          <h2>Security baseline</h2>
-          <span className="small muted">Ranked by who could reach it. Claude reports these and changes nothing.</span>
-        </div>
-        <table className="grid">
-          <thead><tr><th>Finding</th><th>Who could reach it</th><th>Seen in</th></tr></thead>
-          <tbody>
-            {findings.map((f) => (
-              <tr key={f.id}>
-                <td><strong>{f.title}</strong><div className="small muted">{f.detail}</div></td>
-                <td>{f.reach}</td>
-                <td>{connectorName(f.source)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="small muted" style={{ marginTop: 8 }}>
-          {codeRead
-            ? "Checked and clean: no database table can be read without a login."
-            : "GitHub isn't connected, so the code, storage and leaked-key checks didn't run."}
-        </p>
-      </section>
+      {urgent.length > 0 && (
+        <section>
+          <div className="section-head"><h2>{urgent.length === 1 ? "One security gap to fix soon" : `${urgent.length} security gaps to fix soon`}</h2></div>
+          <ul className="plain-list">
+            {urgent.map((f) => <li key={f.id}><div><strong>{f.title}</strong><p>{f.detail}</p></div></li>)}
+          </ul>
+          <p className="small muted" style={{ marginTop: 10 }}>Send these to whoever looks after your systems. Claude hasn't touched them.</p>
+        </section>
+      )}
 
       <section className="actions">
         <button className="btn" onClick={() => go("start")}>See where Claude would start</button>
-        {connected.size < CONNECTORS.length && <button className="btn quiet" onClick={() => go("connect")}>Connect more services</button>}
       </section>
+
+      <Inspect label="Inspect the hours and security checks">
+        <section>
+          <div className="section-head"><h2>Hours by team</h2><span className="small muted">Counted by team, never by person. Select a team for examples.</span></div>
+          <ul className="teams">
+            {TEAMS.map((t) => (
+              <TeamRow key={t.id} team={t} read={connected.has(t.source)} widest={widest} open={open === t.id} onToggle={() => setOpen(open === t.id ? null : t.id)} />
+            ))}
+          </ul>
+          {connected.size < CONNECTORS.length && <p style={{ marginTop: 12 }}><button className="btn quiet small" onClick={() => go("connect")}>Connect more tools</button></p>}
+        </section>
+        <section>
+          <div className="section-head"><h2>Every security finding</h2><span className="small muted">Ranked by who could reach it</span></div>
+          <table className="grid">
+            <thead><tr><th>Finding</th><th>Who could reach it</th><th>Seen in</th></tr></thead>
+            <tbody>
+              {findings.map((f) => (
+                <tr key={f.id}>
+                  <td><strong>{f.title}</strong><div className="small muted">{f.technical}</div></td>
+                  <td>{f.reach}</td>
+                  <td>{connectorName(f.source)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            {codeRead
+              ? "Checked and clean: no database table can be read without a login."
+              : "GitHub isn't connected, so the code, storage and leaked-key checks didn't run."}
+          </p>
+        </section>
+      </Inspect>
     </>
   );
 }

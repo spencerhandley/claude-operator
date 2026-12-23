@@ -22,15 +22,17 @@ export function CallsView() {
   return (
     <>
       <header className="page-head">
-        <h1>Every model call, priced</h1>
+        <h1>What the AI costs</h1>
         <p>
-          Each step logs its calls with tokens, list-price cost and time. Replayed calls show what the recorded run used, so the cost of a live
-          rerun is visible before anyone pays for one.
+          {total.calls === 0
+            ? "Each time Claude works on something, the cost shows up here."
+            : `The steps you've run so far ${total.live > 0 ? "come to" : "would cost"} about ${usd(total.cost)} at Anthropic's list prices.`}
+          {total.live === 0 && " This demo plays back a recorded run, so nothing is charged."}
         </p>
       </header>
       <section>
         {rows.length === 0 ? (
-          <p className="muted">No calls yet this session. Run a step and it shows up here.</p>
+          <p className="muted">Nothing yet. Steps 7 to 9 use Claude.</p>
         ) : (
           <table className="grid">
             <thead>

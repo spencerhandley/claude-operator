@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ACTION_SHORT } from "../../core/actions";
 import { K_FOR_TIER, STEP_LABELS, fmt, type PromotionOutcome, type PromotionStats } from "../../core/ladder";
 import type { CaseResult } from "../../core/grading";
@@ -6,6 +6,7 @@ import { HISTORY_MONTHS, TRAINING_MONTHS } from "../../data/fernhill";
 import { useDemo, useReplayFit } from "../context";
 import { pct, usd } from "../format";
 import { PassCurve } from "../charts";
+import { Inspect } from "../Inspect";
 import { CasePeek } from "./RulesView";
 
 /** Months the test covers: the sealed part of the history. */
@@ -39,13 +40,13 @@ function BeforeTest() {
       <section>
         {!ready && (
           <p className="notice">
-            Draft and review the house rules first. <button className="btn quiet small" onClick={() => go("rules")}>Go to house rules</button>
+            Claude needs your house rules before it can take the test. <button className="btn quiet small" onClick={() => go("rules")}>Go to house rules</button>
           </p>
         )}
         {ready && fit.blocked && (
           <p className="notice">
-            Your review differs from the recorded one, so there is no recorded run of it. Add a key to run it live, or use the recorded review on the
-            house rules page. <button className="btn quiet small" onClick={openSettings}>Add a key</button>
+            You changed the rules, and this demo only has a recorded test of the original ones. Go back to use those, or add an API key to test yours.{" "}
+            <button className="btn quiet small" onClick={() => go("rules")}>Back to house rules</button> <button className="btn quiet small" onClick={openSettings}>Add a key</button>
           </p>
         )}
         {ready && sealed?.retired && (
@@ -70,19 +71,6 @@ function BeforeTest() {
           </p>
         </section>
       </Inspect>
-    </>
-  );
-}
-
-/** A button that opens the evidence under the plain answer. */
-function Inspect({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <section className="inspect-toggle">
-        <button className="btn quiet" aria-expanded={open} aria-controls="inspect" onClick={() => setOpen(!open)}>{open ? "Hide the details" : label}</button>
-      </section>
-      <div id="inspect" className="inspect" hidden={!open}>{open && children}</div>
     </>
   );
 }
@@ -125,7 +113,7 @@ function Results() {
         <h1>{earns ? "Claude is ready for a trial week" : "Claude isn't ready to work alone yet"}</h1>
         <p>
           It worked through {stats.cases} past failed payments it had never seen. On {stats.allRight} of them it made the same choice as your team, every
-          time we asked. {earns ? "That clears the bar you set." : "That falls short of the bar you set, so it will keep drafting and you approve each one."}
+          time we asked. {earns ? "That passes the mark you set." : "That falls short of the mark you set, so it will keep drafting and you approve each one."}
         </p>
       </header>
 

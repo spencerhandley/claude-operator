@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { ACTION_CODES, type ActionCode } from "../../core/types";
-import { ACTION_LABELS, ACTION_SHORT } from "../../core/actions";
-import { STEP_LABELS } from "../../core/ladder";
+import { ACTION_SHORT, CUSTOMER_FACING } from "../../core/actions";
 import type { GatewayEntry } from "../../gateway/gateway";
 import { useDemo, useReplayFit } from "../context";
+import { usd } from "../format";
+import { Inspect } from "../Inspect";
+import { ACTION_PLAIN, dollars, plainRule, ruleBehind, whatHappened } from "../plain";
 import { CasePeek } from "./RulesView";
 
 const ROUTING_LABEL: Record<GatewayEntry["routing"]["kind"], string> = {
@@ -14,65 +16,183 @@ const ROUTING_LABEL: Record<GatewayEntry["routing"]["kind"], string> = {
   blocked: "Blocked",
 };
 
+const SHOWN = 3;
+
 export function TrialView() {
-  const { session, state, go, openSettings } = useDemo();
+  const { session, state, live, replay, manifest, go, openSettings } = useDemo();
   const fit = useReplayFit();
+  const [all, setAll] = useState(false);
   const outcome = session.promotionOutcome();
   const trial = state.trial;
+  const limit = dollars(state.area.amountLimitUsd);
 
   if (!outcome || outcome.kind !== "earns_trial") {
     return (
       <>
         <header className="page-head"><h1>Trial week</h1></header>
-        <p className="notice">The area has not earned a trial yet. <button className="btn quiet small" onClick={() => go("promotion")}>Go to the promotion test</button></p>
+        <p className="notice">Claude has to pass the test before its trial week. <button className="btn quiet small" onClick={() => go("promotion")}>Go to the test</button></p>
       </>
     );
   }
 
+  if (!trial || trial.entries.length === 0) {
+    const cost = replay.averageCostUsd("trial", state.config.model);
+    const calls = session.plannedCalls().trial;
+    return (
+      <>
+        <header className="page-head">
+          <h1>Try Claude for a week</h1>
+          <p>
+            Claude handles {state.dataset.trial} new failed payments. It acts by itself on payments up to {limit} and asks you about the rest. You can undo
+            anything it does.
+          </p>
+        </header>
+        <section className="actions">
+          <button className="btn" onClick={() => void session.startTrial()} disabled={state.busy !== null || fit.blocked}>Run the trial week</button>
+          {live && !fit.matches && cost !== null && <span className="small muted">Costs about {usd(cost * calls)} on your API key.</span>}
+          {fit.blocked && <button className="btn quiet small" onClick={openSettings}>Add a key to use your own rules</button>}
+        </section>
+      </>
+    );
+  }
+
+  const rules = session.effectiveRules();
+  const overLimit = (e: GatewayEntry) => e.decision.action !== null && CUSTOMER_FACING.has(e.decision.action) && (session.caseById(e.caseId)?.invoice.amountUsd ?? 0) > state.area.amountLimitUsd;
+  const executed = trial.entries.filter((e) => e.routing.kind === "executed");
+  const alone = executed.filter((e) => !overLimit(e));
+  const waiting = trial.entries.filter((e) => e.routing.kind === "awaiting_approval");
+  const approved = executed.length - alone.length;
+  const person = trial.entries.filter((e) => e.routing.kind === "asked" || e.routing.kind === "blocked");
+  const reasons = new Map<string, number>();
+  for (const e of person) {
+    const rule = ruleBehind(e.decision.reason, rules);
+    const why = rule ? plainRule(rule).short : "none of your rules cover it";
+    reasons.set(why, (reasons.get(why) ?? 0) + 1);
+  }
+  const errors = session.liveCheck()?.errors ?? 0;
+  const recorded = manifest?.script.corrections ?? [];
+  // The one to ask about: a case no rule covers, the recorded one first.
+  const uncovered = person.filter((e) => ruleBehind(e.decision.reason, rules) === null);
+  const ask = uncovered.find((e) => recorded.some((c) => c.caseId === e.caseId)) ?? (live ? uncovered[0] : undefined);
+  const answered = ask !== undefined && state.corrections.some((c) => c.seq === ask.seq);
+  const askCase = ask && session.caseById(ask.caseId);
+  const demote = session.demotion();
+  const cards = [
+    { n: alone.length, title: "Claude handled alone", text: "You can undo any of these." },
+    { n: waiting.length + approved, title: "Claude asked you first", text: `Payments over ${limit}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
+    { n: person.length, title: "For you to decide", text: "Claude passed these to you." },
+  ].filter((c) => c.n > 0);
+
   return (
     <>
       <header className="page-head">
-        <h1>Trial week at “{STEP_LABELS[outcome.to]}”</h1>
+        <h1>Claude handled {alone.length} of {trial.entries.length} payments by itself</h1>
         <p>
-          New cases arrive. Claude decides each one and a policy gateway, plain code outside the model, decides what runs: actions inside the limits
-          run on invoices under ${state.area.amountLimitUsd}, the rest wait for the owner, and hard rules block. When you disagree, “I'd
-          change it” with a reason becomes a proposed rule and a practice case.
+          {errors === 0
+            ? "Every choice it made was the one your team would have made."
+            : `${errors} of its ${trial.entries.length} choices differed from what your team would have done.`}{" "}
+          {demote ? "That's more than the test predicted, so Claude goes back to asking you every time." : ""}
         </p>
       </header>
 
-      {!trial && (
-        <section className="actions">
-          <button className="btn" onClick={() => void session.startTrial()} disabled={state.busy !== null || fit.blocked}>Run the trial week</button>
-          <span className="small muted">{state.dataset.trial} cases, one try each, {session.plannedCalls().trial} calls.</span>
-          {fit.blocked && <button className="btn quiet small" onClick={openSettings}>Add a key to run your rule set</button>}
+      <section>
+        <ul className="expect">
+          {cards.map((c) => <li key={c.title}><span className="n">{c.n}</span><strong>{c.title}</strong><p>{c.text}</p></li>)}
+        </ul>
+      </section>
+
+      {ask && askCase && !answered && (
+        <section className="guide">
+          <h2>Claude has a question</h2>
+          <p>{whatHappened(askCase)}. None of your rules cover that. What should Claude do when it happens again?</p>
+          <ChangeForm entry={ask} submit="Make this a rule" />
+        </section>
+      )}
+      <Proposals />
+
+      {waiting.length > 0 && (
+        <section>
+          <div className="section-head">
+            <h2>Waiting for your yes</h2>
+            {waiting.length > 1 && <button className="btn quiet small" onClick={() => waiting.forEach((e) => session.approve(e.seq))}>Approve all {waiting.length}</button>}
+          </div>
+          <ul className="plain-list">
+            {(all ? waiting : waiting.slice(0, SHOWN)).map((e) => {
+              const c = session.caseById(e.caseId);
+              return (
+                <li key={e.seq}>
+                  <div><strong>{e.decision.action ? ACTION_PLAIN[e.decision.action] : "No suggestion"}</strong><p>{c && whatHappened(c)}.</p></div>
+                  <button className="btn quiet small" onClick={() => session.approve(e.seq)}>Approve</button>
+                </li>
+              );
+            })}
+          </ul>
+          {waiting.length > SHOWN && <p style={{ marginTop: 12 }}><button className="btn quiet small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${waiting.length}`}</button></p>}
         </section>
       )}
 
-      {trial && trial.entries.length > 0 && (
-        <>
-          <LiveCheckPanel />
-          <section>
-            <div className="section-head">
-              <h2>Gateway log</h2>
-              <span className="small muted">“Team's answer” is the synthetic ground truth, standing in for the owner's later review.</span>
-            </div>
-            <table className="grid">
-              <thead>
-                <tr><th>Case</th><th>Claude chose</th><th>Gateway</th><th>Team's answer</th><th /></tr>
-              </thead>
-              <tbody>
-                {trial.entries.map((e) => <EntryRow key={e.seq} entry={e} />)}
-              </tbody>
-            </table>
-          </section>
-          <Proposals />
-          <section className="actions">
-            <button className="btn quiet" onClick={() => go("week7")} disabled={state.busy !== null}>Skip ahead to week 7</button>
-            <span className="small muted">Simulated. It picks up from the results above.</span>
-          </section>
-        </>
+      {person.length > 0 && (
+        <section>
+          <h2>Why Claude passed {person.length} to you</h2>
+          <ul className="observations">
+            {[...reasons].sort((a, b) => b[1] - a[1]).map(([why, n]) => <li key={why}>{n} because {why}</li>)}
+          </ul>
+        </section>
       )}
+
+      <section className="actions">
+        <button className="btn" onClick={() => go("week7")} disabled={state.busy !== null}>See how it looks seven weeks in</button>
+        <span className="small muted">Simulated, starting from these results.</span>
+      </section>
+
+      <Inspect label="Inspect every decision">
+        <LiveCheckPanel />
+        <section>
+          <div className="section-head">
+            <h2>Gateway log</h2>
+            <span className="small muted">“Team's answer” is the synthetic ground truth, standing in for the owner's later review.</span>
+          </div>
+          <p className="method" style={{ marginBottom: 12 }}>
+            Claude proposes and a policy gateway, plain code outside the model, decides what runs. Actions inside the limits run on invoices up to {limit},
+            the rest wait for the owner, and hard rules block. “I'd change it” with a reason becomes a proposed rule and a practice case.
+          </p>
+          <table className="grid">
+            <thead>
+              <tr><th>Case</th><th>Claude chose</th><th>Gateway</th><th>Team's answer</th><th /></tr>
+            </thead>
+            <tbody>
+              {trial.entries.map((e) => <EntryRow key={e.seq} entry={e} />)}
+            </tbody>
+          </table>
+        </section>
+      </Inspect>
     </>
+  );
+}
+
+function ChangeForm({ entry, submit, onDone }: { entry: GatewayEntry; submit: string; onDone?: () => void }) {
+  const { session, state, manifest } = useDemo();
+  const recorded = manifest?.script.corrections.find((c) => c.caseId === entry.caseId);
+  const [action, setAction] = useState<ActionCode>(recorded?.corrected ?? "retry_1d");
+  const [reason, setReason] = useState(recorded?.reason ?? "");
+  return (
+    <form
+      className="change-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onDone?.();
+        void session.change(entry.seq, action, reason);
+      }}
+    >
+      <select aria-label="What should happen" value={action} onChange={(e) => setAction(e.target.value as ActionCode)}>
+        {ACTION_CODES.map((a) => <option key={a} value={a}>{ACTION_PLAIN[a]}</option>)}
+      </select>
+      <textarea aria-label="Your reason" placeholder="Your reason, in a sentence" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} required />
+      <div className="actions">
+        <button className="btn small" type="submit" disabled={state.busy !== null}>{submit}</button>
+        {recorded && <span className="small muted">The answer is filled in for this demo. Changing it needs an API key.</span>}
+      </div>
+    </form>
   );
 }
 
@@ -101,12 +221,9 @@ function LiveCheckPanel() {
 }
 
 function EntryRow({ entry }: { entry: GatewayEntry }) {
-  const { session, state, manifest } = useDemo();
+  const { session, state } = useDemo();
   const [changing, setChanging] = useState(false);
   const [peek, setPeek] = useState(false);
-  const recorded = manifest?.script.corrections.find((c) => c.caseId === entry.caseId);
-  const [action, setAction] = useState<ActionCode>(recorded?.corrected ?? "retry_1d");
-  const [reason, setReason] = useState(recorded?.reason ?? "");
   const truth = session.teamAnswer(entry.caseId);
   const undone = state.trial?.undone.includes(entry.seq) ?? false;
   const corrected = state.corrections.find((c) => c.seq === entry.seq);
@@ -148,21 +265,7 @@ function EntryRow({ entry }: { entry: GatewayEntry }) {
       {changing && !corrected && (
         <tr>
           <td colSpan={5}>
-            <form
-              className="change-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setChanging(false);
-                void session.change(entry.seq, action, reason);
-              }}
-            >
-              <select aria-label="What should happen" value={action} onChange={(e) => setAction(e.target.value as ActionCode)}>
-                {ACTION_CODES.map((a) => <option key={a} value={a}>{ACTION_LABELS[a]}</option>)}
-              </select>
-              <input aria-label="Your reason" placeholder="Your reason, in a sentence" value={reason} onChange={(e) => setReason(e.target.value)} required />
-              <button className="btn small" type="submit" disabled={state.busy !== null}>Save as a proposed rule</button>
-            </form>
-            {recorded && <p className="small muted" style={{ marginTop: 4 }}>Filled in from the recorded run. Changing the words needs a key.</p>}
+            <ChangeForm entry={entry} submit="Save as a proposed rule" onDone={() => setChanging(false)} />
           </td>
         </tr>
       )}
@@ -172,38 +275,53 @@ function EntryRow({ entry }: { entry: GatewayEntry }) {
 
 function Proposals() {
   const { session, state } = useDemo();
+  const [open, setOpen] = useState(false);
   if (state.proposed.length === 0) return null;
+  const practice = state.practice;
+  const allRight = practice?.results.filter((r) => r.correct === practice.tries).length ?? 0;
+  return (
+    <section className="guide">
+      <h2>{state.proposed.length === 1 ? "Claude wrote a new rule from your answer" : "Claude wrote new rules from your answers"}</h2>
+      {state.proposed.map((p) => (
+        <p key={p.rule.id + p.fromCaseId}><strong>{plainRule(p.rule).title}.</strong> {plainRule(p.rule).text}</p>
+      ))}
+      {practice ? (
+        <p>
+          We tried it on this week's {practice.results.length} payments, {practice.tries} times each. Claude got {allRight} of {practice.results.length} right every time.
+        </p>
+      ) : (
+        <div className="actions">
+          <button className="btn" onClick={() => void session.rerunPractice()} disabled={state.busy !== null}>Check that it works</button>
+          <span className="small muted">Claude redoes this week's payments with the new rule. Nothing is sent.</span>
+        </div>
+      )}
+      <div><button className="btn quiet small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the details" : "Inspect the new rule"}</button></div>
+      {open && <ProposalDetails />}
+    </section>
+  );
+}
+
+function ProposalDetails() {
+  const { session, state } = useDemo();
   const practice = state.practice;
   const changedIds = new Set(state.corrections.map((c) => c.caseId));
   const before = new Map(state.trial?.entries.map((e) => [e.caseId, e.decision.action]) ?? []);
-  const allRight = practice?.results.filter((r) => r.correct === practice.tries).length ?? 0;
   return (
-    <section>
-      <div className="section-head"><h2>Proposed rules</h2></div>
-      <ol className="rules">
-        {state.proposed.map((p) => (
-          <li className="rule" key={p.rule.id + p.fromCaseId}>
-            <span className="id">{p.rule.id}</span>
-            <div>
-              <h3>{p.rule.title}</h3>
-              <dl>
-                <dt>When</dt><dd>{p.rule.when}</dd>
-                <dt>Then</dt><dd>{p.rule.then}</dd>
-              </dl>
-              <p className="why">{p.summary}</p>
-              <p className="note">From the owner's change on {p.fromCaseId}{p.replacesRuleId ? `, replacing ${p.replacesRuleId}` : ""}. Waits for the next sealed slice before it counts.</p>
-            </div>
-            <span />
-          </li>
-        ))}
-      </ol>
-      <div className="actions" style={{ marginTop: 16 }}>
-        <button className="btn" onClick={() => void session.rerunPractice()} disabled={state.busy !== null}>Rerun the practice suite</button>
-        <span className="small muted">The trial week's {state.dataset.trial} cases with the owner's answers, 8 tries each. The sealed months stay closed.</span>
-      </div>
+    <div>
+      {state.proposed.map((p) => (
+        <div className="rule-detail" key={p.rule.id + p.fromCaseId}>
+          <h4>{p.rule.id}. {p.rule.title}</h4>
+          <dl>
+            <dt>When</dt><dd>{p.rule.when}</dd>
+            <dt>Then</dt><dd>{p.rule.then}</dd>
+          </dl>
+          <p className="why">{p.summary}</p>
+          <p className="note">From the owner's change on {p.fromCaseId}{p.replacesRuleId ? `, replacing ${p.replacesRuleId}` : ""}. Waits for the next sealed slice before it counts.</p>
+        </div>
+      ))}
       {practice && (
         <div style={{ marginTop: 16 }}>
-          <p className="notice ok small">{allRight} of {practice.results.length} practice cases right on all {practice.tries} tries with the proposed rule in place.</p>
+          <p className="small muted">The practice suite is the trial week's {state.dataset.trial} cases with the owner's answers, {practice.tries} tries each. The sealed months stay closed.</p>
           <table className="grid" style={{ marginTop: 12 }}>
             <thead><tr><th>Case</th><th>In the trial</th><th>Practice answers</th><th className="num">Right</th></tr></thead>
             <tbody>
@@ -226,6 +344,6 @@ function Proposals() {
           </table>
         </div>
       )}
-    </section>
+    </div>
   );
 }

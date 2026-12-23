@@ -44,11 +44,11 @@ export function scoreArea(area: WorkArea, connected: ReadonlySet<ConnectorId>, b
     {
       id: "volume",
       pass: big,
-      detail: `${area.sealedCases.toLocaleString("en-US")} cases in the last ${SEALED_MONTHS} months${big ? "" : ", too few to clear the bar"}`,
+      detail: `${area.sealedCases.toLocaleString("en-US")} cases in the last ${SEALED_MONTHS} months${big ? "" : ", too few for a fair test"}`,
     },
     { id: "agreement", pass: area.agreement >= MIN_AGREEMENT, detail: area.agreementNote },
-    { id: "actions", pass: area.actions !== null, detail: area.actions ?? "Free-form work, with no closed list of actions" },
-    { id: "result", pass: area.result !== null, detail: area.result ?? "No result a holdout could measure" },
+    { id: "actions", pass: area.actions !== null, detail: area.actions ?? "Open-ended work, with no short list of choices" },
+    { id: "result", pass: area.result !== null, detail: area.result ?? "No clear result to measure" },
   ];
   return { area, missing, checks, passed: checks.filter((c) => c.pass).length };
 }

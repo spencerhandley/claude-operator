@@ -4,10 +4,10 @@ import { ASK_TIER_LABEL, type CheckId, type ScoredArea } from "../../onboarding/
 import { K_FOR_TIER } from "../../core/ladder";
 
 const COLUMNS: { id: CheckId; name: string }[] = [
-  { id: "volume", name: "Enough cases" },
+  { id: "volume", name: "Enough examples" },
   { id: "agreement", name: "Team agrees" },
-  { id: "actions", name: "Set actions" },
-  { id: "result", name: "Measurable" },
+  { id: "actions", name: "Clear choices" },
+  { id: "result", name: "Clear result" },
 ];
 
 export function AreaTable({ ranked, pickId }: { ranked: ScoredArea[]; pickId: string | undefined }) {
@@ -15,7 +15,7 @@ export function AreaTable({ ranked, pickId }: { ranked: ScoredArea[]; pickId: st
   return (
     <table className="grid areas">
       <thead>
-        <tr><th>Area</th>{COLUMNS.map((c) => <th key={c.id}>{c.name}</th>)}<th className="num">Hours a week</th></tr>
+        <tr><th>Job</th>{COLUMNS.map((c) => <th key={c.id}>{c.name}</th>)}<th className="num">Hours a week</th></tr>
       </thead>
       <tbody>
         {ranked.map((r) => {
@@ -38,7 +38,7 @@ export function AreaTable({ ranked, pickId }: { ranked: ScoredArea[]; pickId: st
                 <td colSpan={6}>
                   <ul className="observations">
                     {r.checks.map((c) => <li key={c.id}>{c.detail}.</li>)}
-                    <li>{ASK_TIER_LABEL[r.area.tier]}, so its promotion test would run each case {K_FOR_TIER[r.area.tier]} times.</li>
+                    <li>{ASK_TIER_LABEL[r.area.tier]}, so the test would ask Claude about each case {K_FOR_TIER[r.area.tier]} times.</li>
                   </ul>
                 </td>
               </tr>
