@@ -2,36 +2,47 @@ import { useSyncExternalStore } from "react";
 import { PRICING_SOURCE, PRICES } from "../../model/pricing";
 import type { StepId } from "../../model/types";
 import { useDemo } from "../context";
+import { Inspect } from "../Inspect";
 import { int, seconds, tokens, usd } from "../format";
 
 const STEP_NAMES: Record<StepId, string> = {
-  draft_rules: "Draft house rules",
-  promotion_test: "Promotion test",
-  trial: "Trial week",
-  codify_correction: "Correction to rule",
-  practice_rerun: "Practice rerun",
+  draft_rules: "Writing your house rules",
+  promotion_test: "Taking the test",
+  trial: "Working the trial week",
+  codify_correction: "Turning your answer into a rule",
+  practice_rerun: "Checking the new rule",
 };
 
 export function CallsView() {
-  const { session, manifest } = useDemo();
+  const { session, state, manifest } = useDemo();
   const version = useSyncExternalStore(session.ledger.subscribe.bind(session.ledger), () => session.ledger.entries().length);
   const rows = session.ledger.byStep();
   const total = rows.reduce((s, r) => ({ calls: s.calls + r.calls, cost: s.cost + r.costUsd, live: s.live + r.live }), { calls: 0, cost: 0, live: 0 });
   void version;
+  const trial = rows.find((r) => r.step === "trial");
 
   return (
     <>
       <header className="page-head">
-        <h1>Every model call, priced</h1>
+        <h1>What the AI costs</h1>
         <p>
-          Each step logs its calls with tokens, list-price cost and time. Replayed calls show what the recorded run used, so the cost of a live
-          rerun is visible before anyone pays for one.
+          {total.calls === 0
+            ? "Claude hasn't done any paid work yet. The cost shows up here once it writes your house rules."
+            : `Everything Claude has done so far ${total.live > 0 ? "comes to" : "would cost"} about ${usd(total.cost)}.`}
+          {total.calls > 0 && trial && ` In the trial week that was ${trial.costUsd / state.dataset.trial < 0.01 ? "less than a cent" : `about ${usd(trial.costUsd / state.dataset.trial)}`} for each failed payment.`}
+          {total.live === 0 && " This demo plays back a recorded run, so nothing is charged."}
         </p>
       </header>
+      {rows.length > 0 && (
+        <section>
+          <ul className="plain-list">
+            {rows.map((r) => <li key={r.step}><strong>{STEP_NAMES[r.step]}</strong><span>{usd(r.costUsd)}</span></li>)}
+          </ul>
+        </section>
+      )}
+      <Inspect label="Inspect how this is worked out">
       <section>
-        {rows.length === 0 ? (
-          <p className="muted">No calls yet this session. Run a step and it shows up here.</p>
-        ) : (
+        {rows.length > 0 && (
           <table className="grid">
             <thead>
               <tr>
@@ -80,6 +91,7 @@ export function CallsView() {
           <li>Output tokens include Claude's thinking, which is always on for {session.getState().config.model}. Effort is set per step: high to draft rules, low to apply them.</li>
         </ul>
       </section>
+      </Inspect>
     </>
   );
 }

@@ -2,13 +2,14 @@ import { decidePromotion, liveCheck, demotion, promotionStats, type AreaPolicy, 
 import { gradeCase, isCorrect, type CaseResult } from "../core/grading";
 import { checkEvidence, ruleSetKey, type RuleEvidence } from "../core/evidence";
 import type { ActionCode, HouseRule, Label, LabeledCase, PaymentCase, ReviewedRule, RuleVerdict } from "../core/types";
-import { COMPANY, generateFernhill, TRAINING_MONTHS, type FernhillDataset } from "../data/fernhill";
+import { COMPANY, generateFernhill, HISTORY_MONTHS, TRAINING_MONTHS, type FernhillDataset } from "../data/fernhill";
 import { HistoryView, SealedVault, type VaultAccess } from "../vault/vault";
 import { codifyCorrection, decideBatch, DEFAULT_AGENT_CONFIG, draftRules, type AgentConfig, type AgentDeps } from "../agent/agent";
 import { CostLedger } from "../model/ledger";
 import type { ModelClient } from "../model/types";
 import { FakeBilling } from "../gateway/billing";
 import { PolicyGateway, type GatewayEntry } from "../gateway/gateway";
+import { forecastMonth, type MonthForecast } from "../gateway/forecast";
 import { plannedCalls, runRepeated } from "./evaluate";
 import { chunk } from "../core/rng";
 import { mapPool } from "./pool";
@@ -218,6 +219,15 @@ export class Session {
     return decidePromotion({ ...this.#state.area, step: "drafts", bar }, { results: p.results, triesPerCase: p.triesPerCase, sliceFresh: true });
   }
 
+  /** What the owner can expect in a month at the step the test supports. */
+  forecast(bar = this.#state.area.bar): MonthForecast | null {
+    const p = this.#state.promotion;
+    const outcome = this.promotionOutcome(bar);
+    if (!p || !outcome) return null;
+    const step = outcome.kind === "earns_trial" ? outcome.to : "drafts";
+    return forecastMonth({ ...this.#state.area, step }, p.results, (id) => this.#cases.get(id), HISTORY_MONTHS - TRAINING_MONTHS);
+  }
+
   liveCheck(): LiveCheck | null {
     const p = this.#state.promotion;
     const t = this.#state.trial;
@@ -289,6 +299,11 @@ export class Session {
 
   setBar(bar: number): void {
     this.#set({ area: { ...this.#state.area, bar } });
+  }
+
+  /** The owner's limit on actions that run without approval. Set when the plan is signed. */
+  setAmountLimit(amountLimitUsd: number): void {
+    this.#set({ area: { ...this.#state.area, amountLimitUsd } });
   }
 
   async promotionTest(tries = 16): Promise<void> {

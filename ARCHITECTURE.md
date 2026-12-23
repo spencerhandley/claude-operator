@@ -11,11 +11,18 @@ src/
   model/      where answers come from: API, recording or replay
   gateway/    what an agent's decision is allowed to do
   pipeline/   repeated evaluation, and Session, the service the UI uses
+  onboarding/ simulated company data for the setup and week 7 screens, plus the scoring that picks an area
   web/        React views over Session
 scripts/      Node-only: the recorder and a Claude Code CLI client
 ```
 
 Imports point one way. `web` imports `pipeline`, which imports `agent`, `gateway` and `vault`; those import `model`, `data` and `core`, and `core` imports nothing. Nothing in `core` touches the network, the clock or the DOM, so it is tested with plain inputs.
+
+## The simulated stages
+
+Setup (connect, audit, map, recommendation, plan) and the later screens (week 7, the next area) run on made-up data in `src/onboarding/company.ts`. No service is contacted. Each of those screens says it is simulated.
+
+Two parts of them are real code. `src/onboarding/recommend.ts` scores every area on four checks (case volume, team agreement, a closed set of actions, a measurable result) and reads the week 7 holdout with a confidence interval. The signed plan also calls `Session.setBar` and `Session.setAmountLimit`, so the bar and dollar limit chosen there are the ones the promotion test and gateway enforce. Setup state is a reducer in `src/web/setup.ts`, separate from `Session`.
 
 ## The vault
 

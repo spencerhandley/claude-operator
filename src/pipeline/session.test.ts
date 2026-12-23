@@ -123,6 +123,26 @@ describe("Session, end to end with a scripted model", () => {
   });
 });
 
+describe("The signed plan", () => {
+  it("sends anything over the owner's limit to approval in the trial", async () => {
+    const trialWith = async (limit: number) => {
+      const { session } = await freshSession();
+      session.setAmountLimit(limit);
+      await session.draft();
+      session.keepRemaining();
+      await session.promotionTest(16);
+      await session.startTrial();
+      const ran = session.getState().trial?.entries.filter((e) => e.routing.kind === "executed") ?? [];
+      return { over: ran.filter((e) => (session.caseById(e.caseId)?.invoice.amountUsd ?? 0) > limit).length, ran: ran.length };
+    };
+    const tight = await trialWith(100);
+    const loose = await trialWith(1000);
+    expect(tight.over).toBe(0);
+    expect(loose.over).toBe(0);
+    expect(loose.ran).toBeGreaterThan(tight.ran);
+  });
+});
+
 describe("Vault", () => {
   it("throws on a second open", async () => {
     const { SealedVault } = await import("../vault/vault");

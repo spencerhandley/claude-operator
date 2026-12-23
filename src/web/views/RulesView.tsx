@@ -1,144 +1,215 @@
-import { useState } from "react";
-import type { ReviewedRule } from "../../core/types";
+import { useEffect, useRef, useState } from "react";
 import { MIN_CITED_CASES, evidenceIsClean, type RuleEvidence } from "../../core/evidence";
-import { ACTION_SHORT } from "../../core/actions";
-import { useDemo, useReplayFit } from "../context";
+import { ACTION_CODES, type ReviewedRule } from "../../core/types";
+import { ACTION_SHORT, isActionCode } from "../../core/actions";
+import { useDemo } from "../context";
+import { int, usd } from "../format";
+import { Inspect } from "../Inspect";
+import { ACTION_PLAIN, listOf, plainRule, recordedPlainRule } from "../plain";
 
 export function RulesView() {
-  const { session, state, live, manifest, go, openSettings } = useDemo();
-  const fit = useReplayFit();
+  const { session, state, live, manifest, replay, go, openSettings } = useDemo();
   const original = state.draft?.original ?? null;
   const pending = state.reviews.filter((r) => r.verdict === "pending").length;
-  const hasDraft = state.draft !== null;
+  const cost = replay.averageCostUsd("draft_rules", state.config.model);
 
-  const draft = () => void session.draft();
+  // The recorded rules load by themselves. With a key this is a paid call, so it waits for a click.
+  useEffect(() => {
+    const now = session.getState();
+    if (!live && !now.draft && !now.busy) void session.draft();
+  }, [session, live]);
+  const waiting = !original && !live && state.error === null;
+
+  // The recorded owner settled one thing the history couldn't: the two-year line.
+  const script = manifest?.script ?? null;
+  const asked = Object.keys(script?.review ?? {});
+  const question =
+    asked.length > 0 &&
+    asked.every((id) => {
+      const r = state.reviews.find((x) => x.rule.id === id);
+      return r?.verdict === "pending" && recordedPlainRule(r.rule) !== null;
+    });
+  const askedTitles = listOf(state.reviews.filter((r) => asked.includes(r.rule.id)).map((r) => `“${plainRule(r.rule).title}”`));
+  const [reopen, setReopen] = useState(0);
+  const answer = () => {
+    for (const [id, r] of Object.entries(script?.review ?? {})) session.review(id, r.verdict, r.note, r.edit);
+  };
+  // Without a key, only the recorded set of rules has a test to replay.
+  const offScript =
+    !live &&
+    state.reviews.some((r) => r.verdict === "struck" || (r.verdict === "edited" && recordedPlainRule(r.rule) === null) || (r.verdict === "kept" && asked.includes(r.rule.id)));
+
+  if (waiting) return null;
 
   return (
     <>
       <header className="page-head">
-        <h1>House rules, drafted from the history</h1>
+        <h1>{original ? "Here's how Claude thinks you handle failed payments" : "What has Claude learned?"}</h1>
         <p>
-          Claude reads the {state.dataset.training.toLocaleString("en-US")} training cases and writes the rules the team was following, each linked to
-          past cases that show it. The owner keeps, edits or strikes each one. Only kept and edited rules go to the promotion test.
+          {original
+            ? "Claude worked these rules out from what your team did. Change anything that's wrong. It will only follow the rules you approve."
+            : `Claude will read all ${int(state.dataset.training)} past payments and write down the rules your team seems to follow, in plain words. Then you check them.`}
         </p>
       </header>
 
-      {!hasDraft && (
-        <section>
-          <div className="actions">
-            <button className="btn" onClick={draft} disabled={state.busy !== null}>Draft house rules</button>
-            <span className="small muted">
-              One call to {state.config.model} at {state.config.effort.draft} effort, with all {state.dataset.training.toLocaleString("en-US")} training cases in the prompt.
-              {live ? "" : " Replayed from the recording."}
-            </span>
-          </div>
+      {!original && (
+        <section className="actions">
+          <button className="btn" onClick={() => void session.draft()} disabled={state.busy !== null}>{live ? "Write down our rules" : "Try again"}</button>
+          {live && cost !== null && <span className="small muted">Costs about {usd(cost)} on your API key.</span>}
         </section>
       )}
 
-      {hasDraft && (
+      {original && (
         <>
-          <section>
-            <div className="section-head">
-              <h2>{state.reviews.length} drafted rules</h2>
-              <div className="actions">
-                {manifest && original && (
-                  <button className="btn quiet small" onClick={() => session.applyRecordedReview(manifest.script, original)}>
-                    Use the recorded review
-                  </button>
-                )}
-                <button className="btn quiet small" onClick={() => session.keepRemaining()} disabled={pending === 0}>
-                  Keep the {pending} still pending
-                </button>
-              </div>
-            </div>
-            {!live && (
-              <p className="notice small" style={{ marginBottom: 12 }}>
-                Without a key, the next steps replay the recorded review: R6 and R7 edited to state the 24-month line, everything else kept. Review
-                however you like; a different set of rules needs a key to test. <button className="btn quiet small" onClick={openSettings}>Add a key</button>
+          {question && (
+            <section className="guide">
+              <h2>Claude has one question</h2>
+              <p>
+                When a payment keeps failing, your team is more careful with long-time customers. Claude thinks that means two years or more, but no
+                past payment falls right on that line. Is two years right? It affects two rules below: {askedTitles}.
               </p>
-            )}
+              <div className="actions">
+                <button className="btn" onClick={answer}>Yes, two years</button>
+                <button className="btn quiet" onClick={() => setReopen(reopen + 1)}>No, let me change it</button>
+              </div>
+            </section>
+          )}
+
+          <section>
             <ol className="rules">
               {state.reviews.map((r) => (
-                <RuleRow key={r.rule.id} reviewed={r} evidence={state.draft?.evidence[r.rule.id]} />
+                <RuleRow key={r.rule.id} reviewed={r} evidence={state.draft?.evidence[r.rule.id]} openEdit={question && asked.includes(r.rule.id) ? reopen : 0} />
               ))}
             </ol>
           </section>
 
-          {(state.draft?.observations.length ?? 0) > 0 && (
+          {offScript && (
             <section>
-              <div className="section-head"><h2>What Claude noticed but left out</h2></div>
-              <ul className="observations">
-                {state.draft?.observations.map((o) => <li key={o}>{o}</li>)}
-              </ul>
+              <p className="notice small">
+                You changed the rules, and this demo only has a recorded test of the original ones. You can go back to those, or add an API key to test
+                yours.{" "}
+                {script && <button className="btn quiet small" onClick={() => session.applyRecordedReview(script, original)}>Use the original rules</button>}{" "}
+                <button className="btn quiet small" onClick={openSettings}>Add a key</button>
+              </p>
             </section>
           )}
 
           <section className="actions">
-            <button className="btn" onClick={() => go("promotion")} disabled={pending > 0}>
-              {pending > 0 ? `Review ${pending} more to continue` : "Go to the promotion test"}
+            <button className="btn" onClick={() => { session.keepRemaining(); go("promotion"); }} disabled={question}>
+              {pending > 0 ? "These rules look right" : "Continue to the test"}
             </button>
-            {pending === 0 && fit.blocked && <span className="small muted">This rule set differs from the recording, so the test needs a key.</span>}
+            <span className="small muted">{question ? "Answer Claude's question first." : pending > 0 ? "Next, we test Claude on them." : ""}</span>
           </section>
+
+          <Inspect label="Inspect how Claude wrote these">
+            <section>
+              <p className="method">
+                One call to {state.config.model} at {state.config.effort.draft} effort, with all {int(state.dataset.training)} training cases in the prompt.
+                {live ? "" : " Replayed from the recording."} Each rule has to cite at least {MIN_CITED_CASES} of those cases. Open a rule's details to see
+                its exact wording and the cases behind it.
+              </p>
+            </section>
+            {(state.draft?.observations.length ?? 0) > 0 && (
+              <section>
+                <h2>What Claude noticed but left out</h2>
+                <ul className="observations">
+                  {state.draft?.observations.map((o) => <li key={o}>{o}</li>)}
+                </ul>
+              </section>
+            )}
+          </Inspect>
         </>
       )}
     </>
   );
 }
 
-function RuleRow({ reviewed, evidence }: { reviewed: ReviewedRule; evidence: RuleEvidence | undefined }) {
+const VERDICT_TAG: Record<ReviewedRule["verdict"], string | null> = { pending: null, kept: "Approved", edited: "Approved with your answer", struck: "Removed" };
+
+function RuleRow({ reviewed, evidence, openEdit }: { reviewed: ReviewedRule; evidence: RuleEvidence | undefined; openEdit: number }) {
   const { session } = useDemo();
   const { rule, verdict, note } = reviewed;
+  const plain = plainRule(rule);
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [when, setWhen] = useState(rule.when);
   const [then, setThen] = useState(rule.then);
   const [why, setWhy] = useState(note ?? "");
   const [peek, setPeek] = useState<string | null>(null);
   const clean = evidence ? evidenceIsClean(evidence) : true;
+  const startEdit = () => {
+    // The question card may have changed the rule since this row was drawn.
+    setWhen(rule.when);
+    setThen(rule.then);
+    setWhy(note ?? "");
+    setEditing(true);
+  };
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!openEdit) return;
+    setEditing(true);
+    row.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [openEdit]);
 
   return (
-    <li className={`rule${verdict === "struck" ? " struck" : ""}`}>
-      <span className="id">{rule.id}</span>
+    <li ref={row} className={`rule${verdict === "struck" ? " struck" : ""}`}>
       <div>
         <div className="body">
-          <h3>{rule.title}</h3>
-          {editing ? (
-            <div className="edit-form">
-              <label className="small muted" htmlFor={`${rule.id}-when`}>When</label>
-              <textarea id={`${rule.id}-when`} rows={2} value={when} onChange={(e) => setWhen(e.target.value)} />
-              <label className="small muted" htmlFor={`${rule.id}-then`}>Then</label>
+          <h3>{plain.title}</h3>
+          <p className="says">{plain.text}</p>
+        </div>
+        {VERDICT_TAG[verdict] && <span className={`tag ${verdict === "struck" ? "undone" : "executed"}`}>{VERDICT_TAG[verdict]}</span>}
+        {editing && (
+          <div className="edit-form">
+            <label className="small muted" htmlFor={`${rule.id}-when`}>When should this happen? This is Claude's exact wording.</label>
+            <textarea id={`${rule.id}-when`} rows={2} value={when} onChange={(e) => setWhen(e.target.value)} />
+            <label className="small muted" htmlFor={`${rule.id}-then`}>What should Claude do?</label>
+            {isActionCode(rule.then) ? (
+              <select id={`${rule.id}-then`} value={then} onChange={(e) => setThen(e.target.value)}>
+                {ACTION_CODES.map((a) => <option key={a} value={a}>{ACTION_PLAIN[a]}</option>)}
+              </select>
+            ) : (
               <input id={`${rule.id}-then`} value={then} onChange={(e) => setThen(e.target.value)} />
-              <label className="small muted" htmlFor={`${rule.id}-why`}>Your reason</label>
-              <input id={`${rule.id}-why`} value={why} onChange={(e) => setWhy(e.target.value)} />
-              <div className="actions">
-                <button className="btn small" onClick={() => { session.review(rule.id, "edited", why, { when, then }); setEditing(false); }}>Save edit</button>
-                <button className="btn quiet small" onClick={() => setEditing(false)}>Cancel</button>
-              </div>
+            )}
+            <label className="small muted" htmlFor={`${rule.id}-why`}>Your reason</label>
+            <input id={`${rule.id}-why`} value={why} onChange={(e) => setWhy(e.target.value)} />
+            <div className="actions">
+              <button className="btn small" onClick={() => { session.review(rule.id, "edited", why, { when, then }); setEditing(false); }}>Save</button>
+              <button className="btn quiet small" onClick={() => setEditing(false)}>Cancel</button>
+              <button className="btn quiet small" onClick={() => { session.review(rule.id, "struck"); setEditing(false); }}>Remove this rule</button>
             </div>
-          ) : (
+          </div>
+        )}
+        {open && (
+          <div className="rule-detail">
+            <h4>{rule.id}. {rule.title}</h4>
             <dl>
               <dt>When</dt><dd>{rule.when}</dd>
               <dt>Then</dt><dd>{rule.then}</dd>
             </dl>
-          )}
-          <p className="why">{rule.rationale}</p>
-        </div>
-        {note && <p className="note">Owner: {note}</p>}
-        <p className="cites">
-          {clean ? `Cites ${evidence?.cited ?? rule.citedCaseIds.length} training cases: ` : `Needs at least ${MIN_CITED_CASES} training cases; cites ${evidence?.cited ?? 0}${evidence?.outsideTraining.length ? `, and ${evidence.outsideTraining.join(", ")} are not training cases` : ""}: `}
-          {rule.citedCaseIds.slice(0, 6).map((id, i) => (
-            <span key={id}>
-              {i > 0 && ", "}
-              <button onClick={() => setPeek(peek === id ? null : id)} aria-expanded={peek === id}>{id}</button>
-            </span>
-          ))}
-          {rule.citedCaseIds.length > 6 && ` and ${rule.citedCaseIds.length - 6} more`}
-        </p>
-        {peek && <CasePeek id={peek} />}
+            <p className="why">{rule.rationale}</p>
+            {note && <p className="note">Owner: {note}</p>}
+            <p className="cites">
+              {clean ? `Cites ${evidence?.cited ?? rule.citedCaseIds.length} training cases: ` : `Needs at least ${MIN_CITED_CASES} training cases; cites ${evidence?.cited ?? 0}${evidence?.outsideTraining.length ? `, and ${evidence.outsideTraining.join(", ")} are not training cases` : ""}: `}
+              {rule.citedCaseIds.slice(0, 6).map((id, i) => (
+                <span key={id}>
+                  {i > 0 && ", "}
+                  <button onClick={() => setPeek(peek === id ? null : id)} aria-expanded={peek === id}>{id}</button>
+                </span>
+              ))}
+              {rule.citedCaseIds.length > 6 && ` and ${rule.citedCaseIds.length - 6} more`}
+            </p>
+            {peek && <CasePeek id={peek} />}
+          </div>
+        )}
       </div>
-      <div className="verdicts" role="group" aria-label={`Verdict for ${rule.id}`}>
-        <button aria-pressed={verdict === "kept"} onClick={() => session.review(rule.id, "kept")}>Keep</button>
-        <button aria-pressed={verdict === "edited"} onClick={() => setEditing(true)}>Edit</button>
-        <button aria-pressed={verdict === "struck"} onClick={() => session.review(rule.id, "struck")}>Strike</button>
+      <div className="actions" role="group" aria-label={plain.title}>
+        <button className="btn quiet small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Details"}</button>
+        {verdict === "struck" ? (
+          <button className="btn quiet small" onClick={() => session.review(rule.id, "pending")}>Put back</button>
+        ) : (
+          <button className="btn quiet small" onClick={startEdit} disabled={editing}>Change</button>
+        )}
       </div>
     </li>
   );

@@ -1,7 +1,8 @@
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore, type Dispatch } from "react";
 import type { Session, SessionState, ReplayManifest } from "../pipeline/session";
 import type { ReplayClient } from "../model/replay";
 import type { Settings } from "./runtime";
+import type { SetupAction, SetupState } from "./setup";
 
 export interface DemoContext {
   session: Session;
@@ -12,9 +13,19 @@ export interface DemoContext {
   live: boolean;
   openSettings: () => void;
   go: (view: ViewId) => void;
+  /** Complete every step before this one with the recorded answers. */
+  catchUp: (to: ViewId) => Promise<void>;
+  reset: () => void;
+  /** The simulated stages: setup before the working steps, week 7 after them. */
+  setup: SetupState;
+  dispatch: Dispatch<SetupAction>;
 }
 
-export type ViewId = "history" | "rules" | "promotion" | "trial" | "calls";
+export type ViewId =
+  | "connect" | "audit" | "company" | "start" | "plan"
+  | "history" | "rules" | "promotion" | "trial"
+  | "week7" | "next"
+  | "calls";
 
 export const Demo = createContext<DemoContext | null>(null);
 
