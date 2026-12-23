@@ -146,7 +146,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   // Claude only watches and learns until the owner has approved its house rules.
   const step: Step = progress.reviewed ? (session.demotion()?.to ?? state.area.step) : "watching";
   const paused = setup.week7.paused;
-  const note = demoNote(view, live);
+  const note = demoNote(view, live, session.demotion() !== null);
 
   return (
     <Demo.Provider value={ctx}>
@@ -258,7 +258,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
 }
 
 /** One line on every step that says what is made up and what is real. */
-function demoNote(view: ViewId, live: boolean): string | null {
+function demoNote(view: ViewId, live: boolean, steppedBack: boolean): string | null {
   switch (view) {
     case "calls":
       return null;
@@ -269,7 +269,9 @@ function demoNote(view: ViewId, live: boolean): string | null {
     case "rules": case "promotion": case "trial":
       return `The company is made up, but these are Claude's real answers${live ? "." : ", recorded earlier."}`;
     case "week7": case "next":
-      return "This page is a preview of a few weeks later, with made-up results.";
+      return steppedBack
+        ? "Claude went back to asking you every time. This preview shows a few weeks later if the trial week had gone well, with made-up results."
+        : "This page is a preview of a few weeks later, with made-up results.";
   }
 }
 
