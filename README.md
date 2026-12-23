@@ -25,7 +25,7 @@ npm ci
 npm run dev
 ```
 
-Open the printed URL. With no key, every step replays a recorded run. To run live, open Settings and paste an Anthropic API key. It stays in that tab's session storage and goes only to `api.anthropic.com`, straight from the browser. With "Use the recorded answer" on (the default), an identical request still comes from the recording, so you pay only for what you changed.
+Open the printed URL. With no key, every step replays a recorded run. To run live, open Settings and paste an Anthropic API key. It stays in that tab's session storage and goes only to `api.anthropic.com`, straight from the browser. On the hosted site, a content security policy (`vercel.json`) limits the page's requests to itself, that API and Google Fonts. With "Use the recorded answer" on (the default), an identical request still comes from the recording, so you pay only for what you changed.
 
 Other scripts:
 
@@ -56,7 +56,7 @@ First job: failed payments (steps 7 to 9 are real Claude answers)
 6. Past work. Months 1 to 15 are training. Months 16 to 18 (404 cases) sit in a sealed vault.
 7. House rules. Claude reads the 1,701 training cases in one call and drafts the rules the team was following, each citing at least three training cases. The page shows them in everyday words, asks the owner the one question the history couldn't settle, and lets them change or remove any rule. Details shows a rule's exact wording and its cases. The everyday wording is display only (`src/web/plain.ts`), and a test checks that it covers every recorded rule.
 8. Is it ready? The promotion test. The vault opens once. Claude decides every sealed case 16 times with the reviewed rules. The page tells the owner what a typical month would look like and what happens when Claude gets one wrong. Inspect opens pass^1, pass^16, the Wilson lower bound on pass^16 against the owner's bar, and the pass^k curve next to pass@k. The slice then retires.
-9. Trial week. 36 new cases go through the gateway. Inside the limits, actions run; above the amount limit they wait for approval; disputes and enterprise accounts hit hard rules. It starts from the button at the end of step 8. The trial is held until the billing gap from step 3 is fixed or has gone to engineering. The page shows what Claude did alone (with undo), what needs a yes and one question. The owner's answer becomes a proposed rule, and the practice suite reruns without touching the sealed months. Inspect has the gateway log, where any decision can be changed and any action undone.
+9. Trial week. 36 new cases go through the gateway. Inside the limits, actions run; above the amount limit they wait for approval (pausing collection during a dispute is the one exception); disputes and enterprise accounts hit hard rules. It starts from the button at the end of step 8. The trial is held until the billing gap from step 3 is fixed or has gone to engineering. The page shows what Claude did alone (with undo), what needs a yes and one question. The owner's answer becomes a proposed rule, and the practice suite reruns without touching the sealed months. Inspect has the gateway log, where any decision can be changed and any action undone.
 
 After the trial (simulated)
 
