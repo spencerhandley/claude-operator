@@ -300,23 +300,22 @@ export const OFF_LIMITS = ["Changing prices", "Closing accounts", "Hiring, pay a
 export const PEOPLE = {
   billing: {
     name: "Priya Nair",
-    role: "Billing specialist",
-    today: "About 9 hours a week on failed payments",
     next: "Fixing annual-invoice errors before they go out",
   },
 } as const;
 
 /**
- * Week 7 of the simulated run, five weeks after the first live action. About 89
- * failed payments a month need neither a person nor an enterprise contact, so
- * five weeks bring about 103, one in five of them held out.
+ * Week 7 of the simulated run, five weeks after the first live action. In the
+ * last three months of the history, about 106 failed payments a month need
+ * neither a person nor an enterprise contact, so five weeks bring about 122,
+ * one in five of them held out.
  */
 export const WEEK_SEVEN = {
   date: "Monday, February 8, 2027",
   weeks: 5,
-  handled: 82,
-  handledRecovered: 59,
-  heldOut: 21,
-  heldOutRecovered: 12,
+  handled: 98,
+  handledRecovered: 70,
+  heldOut: 24,
+  heldOutRecovered: 14,
   corrections: 2,
 } as const;

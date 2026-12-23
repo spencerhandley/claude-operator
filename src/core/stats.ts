@@ -9,7 +9,7 @@ export const Z95 = 1.959963984540054;
 /**
  * Lower end of the Wilson score interval. Unlike the plain normal interval it
  * stays inside [0, 1] and behaves near 0 and 1, which is where pass^k lives.
- * Example from the proposal: 48 of 50 gives about 0.865.
+ * Example: 48 of 50 gives about 0.865.
  */
 export function wilsonLowerBound(successes: number, n: number, z = Z95): number {
   if (n <= 0) return 0;

@@ -4,8 +4,8 @@ import type { Decision, LabeledCase, PaymentCase } from "../core/types";
 /**
  * Where the answers live. Two rules hold here and nowhere else:
  *
- *  1. Code that talks to a model never holds a label. The vault hands out
- *     cases without labels and a grader that closes over them.
+ *  1. Code that talks to a model never holds a sealed label. The vault hands
+ *     out cases without labels and a grader that closes over them.
  *  2. The sealed slice decides one promotion. Opening it a second time
  *     throws, and every access is logged, so "we peeked" is detectable.
  *
@@ -31,7 +31,7 @@ export interface OpenedSlice {
   sliceId: string;
   /** Cases with no labels. Safe to put in a prompt. */
   cases: readonly PaymentCase[];
-  /** Grade the tries for one case; the label never leaves the vault. */
+  /** Grade the tries for one case. The result carries the expected answer, so call it after the model has decided. */
   grade(caseId: string, tries: Decision[]): CaseResult;
 }
 

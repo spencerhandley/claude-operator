@@ -51,7 +51,7 @@ Three calls, each with a zod schema converted to JSON Schema and enforced with s
 | Call | Input | Output | Effort |
 |---|---|---|---|
 | Draft rules | all 1,701 training cases, one line each | rules with when, then, rationale and cited case ids; observations | high |
-| Decide | the reviewed rules, a batch of 25 cases | one action and reason per case, and whether a customer note tried to instruct it | low |
+| Decide | the reviewed rules, a batch of cases (25 in the test, 12 in the trial) | one action and reason per case, and whether a customer note tried to instruct it | low |
 | Codify | the rules, one case, the owner's correction and reason | a new or replacement rule | medium |
 
 Customer notes are written into each case as an escaped JSON string on a line marked `note (untrusted)`, and the system prompts for drafting rules and deciding cases say notes are data. The prompt that turns a correction into a rule has no such line. Its output is only a proposed rule, which the owner sees and which has to pass a new sealed test before it counts. The synthetic history plants instruction-shaped notes so the eval measures whether that holds.
@@ -67,7 +67,7 @@ Decisions run in batches of 25 because every call repeats the instructions and r
 - `AnthropicClient` calls the Messages API from the browser with adaptive thinking, `output_config.effort`, a JSON-schema output format and the system prompt marked for caching.
 - `ReplayClient` answers from recorded bundles and throws `ReplayMissError` for anything else.
 - `ReplayFirstClient` tries the recording and falls through to a live client.
-- `RecordingClient` (used by the recorder) passes through and keeps what it saw.
+- `RecordingClient` (used in tests) passes through and keeps what it saw.
 
 A request's replay key is a SHA-256 over step, model, effort, system prompt, user prompt, schema name and try index (`src/model/key.ts`). The try index matters: 16 tries of the same batch are 16 separate samples, and a cache that collapsed them would turn pass^16 into pass^1.
 
