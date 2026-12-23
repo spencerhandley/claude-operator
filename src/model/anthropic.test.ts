@@ -46,6 +46,13 @@ describe("AnthropicClient", () => {
     expect(res.usage).toMatchObject({ inputTokens: 10, outputTokens: 7 });
     expect(sent[0]).toMatchObject({ stream: true, max_tokens: 32000 });
   });
+
+  it("says in plain words when the key is wrong", async () => {
+    const body = JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } });
+    const client = new AnthropicClient("test", { fetch: async () => new Response(body, { status: 401, headers: { "content-type": "application/json" } }) });
+    const req: ModelRequest = { step: "trial", model: "claude-opus-5-5", effort: "low", system: "s", user: "u", schemaName: "x", jsonSchema: { type: "object" }, maxTokens: 100, sample: 0 };
+    await expect(client.call(req)).rejects.toThrow("Anthropic didn't accept that API key. Check it in Settings.");
+  });
 });
 
 describe("a reply that can't be used", () => {

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
 import { Session } from "../pipeline/session";
 import { DEFAULT_AGENT_CONFIG } from "../agent/agent";
-import { CLIMB, K_FOR_TIER, STEP_LABELS, type Step } from "../core/ladder";
+import { CLIMB, STEP_LABELS, type Step } from "../core/ladder";
 import { COMPANY } from "../data/fernhill";
 import type { ReplayClient } from "../model/replay";
 import type { ReplayManifest } from "../pipeline/session";
@@ -41,12 +41,13 @@ export function App() {
 function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayManifest | null }) {
   const baseConfig = manifest?.config ?? DEFAULT_AGENT_CONFIG;
   const [settings, setSettings] = useState<Settings>(() => loadSettings(baseConfig.model));
-  const [generation, setGeneration] = useState(0);
-  const session = useMemo(
-    () => new Session(replay, { ...baseConfig, model: settings.model }, manifest?.seed),
-    // A new session only on reset; settings changes swap the client in place.
-    [generation],
-  );
+  const live = settings.apiKey.length > 0;
+  const client = useMemo(() => buildClient(replay, settings), [replay, settings]);
+  // Without a key only the recorded model has answers, whatever Settings says.
+  const config = useMemo(() => ({ ...baseConfig, model: live ? settings.model : baseConfig.model }), [baseConfig, live, settings.model]);
+  const newSession = () => new Session(client, config, manifest?.seed);
+  // A new session only on reset; settings changes swap the client in place.
+  const [session, setSession] = useState(newSession);
   const [view, setView] = useState<ViewId>(viewFromUrl);
   const [visited, setVisited] = useState<ReadonlySet<ViewId>>(() => new Set());
   const [menu, setMenu] = useState(false);
@@ -54,15 +55,8 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   const [drawer, setDrawer] = useState(false);
   const state = useSyncExternalStore(session.subscribe, session.getState);
 
-  useEffect(() => {
-    let current = true;
-    void buildClient(replay, settings).then((client) => {
-      if (current) session.setClient(client, { ...baseConfig, model: settings.model });
-    });
-    return () => {
-      current = false;
-    };
-  }, [session, replay, settings, baseConfig]);
+  // A layout effect, so the client is in place before any view's effect or click can start a call.
+  useLayoutEffect(() => session.setClient(client, config), [session, client, config]);
 
   // Each step has its own address, so the browser's Back button goes back a step.
   const go = useCallback((next: ViewId) => {
@@ -85,7 +79,6 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
     setSettings(next);
   };
 
-  const live = settings.apiKey.length > 0;
   const outcome = session.promotionOutcome();
   const earned = outcome?.kind === "earns_trial";
   const trialRun = (state.trial?.entries.length ?? 0) > 0;
@@ -110,34 +103,31 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   }, [view, open]);
 
   // The owner's limits are what the test and the gateway enforce.
-  const underway = state.promotion !== null || state.trial !== null;
   useEffect(() => {
-    if (!progress.limitsSet || underway) return;
+    if (!progress.limitsSet) return;
     session.setBar(setup.bar);
     session.setAmountLimit(setup.amountLimitUsd);
-  }, [progress.limitsSet, underway, session, setup.bar, setup.amountLimitUsd]);
+  }, [progress.limitsSet, session, setup.bar, setup.amountLimitUsd]);
 
   /** Fill in every step before this one with the recorded answers. Never runs with a key, because then it would cost money. */
   const catchUp = async (to: ViewId) => {
     dispatch({ type: "fill", upTo: stepNumber(to) });
-    if (!underway) {
-      session.setBar(setup.bar);
-      session.setAmountLimit(setup.amountLimitUsd);
-    }
+    session.setBar(setup.bar);
+    session.setAmountLimit(setup.amountLimitUsd);
     const at = stepNumber(to);
     const now = session.getState;
     if (at > stepNumber("rules") && manifest) {
       if (!now().draft) await session.draft();
       const draft = now().draft;
-      if (draft && !now().promotion && session.ruleSetKey() !== manifest.reviewedRuleSetKey) session.applyRecordedReview(manifest.script, draft.original);
+      if (draft && session.ruleSetKey() !== manifest.reviewedRuleSetKey) session.applyRecordedReview(manifest.script, draft.original);
       session.keepRemaining();
     }
-    if (at > stepNumber("promotion") && !now().promotion) await session.promotionTest(K_FOR_TIER[now().area.tier]);
+    if (at > stepNumber("promotion") && !now().promotion) await session.promotionTest();
     if (at > stepNumber("trial") && !now().trial) await session.startTrial();
   };
 
   const reset = () => {
-    setGeneration((g) => g + 1);
+    setSession(newSession());
     dispatch({ type: "reset" });
     setVisited(new Set());
     go("connect");
@@ -145,7 +135,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
 
   const ctx = { session, manifest, replay, settings, live, openSettings: () => setDrawer(true), go, catchUp, reset, setup, dispatch };
   // Claude only watches and learns until the owner has approved its house rules.
-  const step: Step = progress.reviewed ? state.area.step : "watching";
+  const step: Step = progress.reviewed ? (session.demotion()?.to ?? state.area.step) : "watching";
   const paused = setup.week7.paused;
   const note = demoNote(view, live);
 

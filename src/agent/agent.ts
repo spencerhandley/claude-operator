@@ -14,7 +14,7 @@ export interface AgentConfig {
 
 export const DEFAULT_AGENT_CONFIG: AgentConfig = {
   model: "claude-opus-5-5",
-  // Drafting rules from 1,700 cases is the hard reasoning step. Applying
+  // Drafting rules from 15 months of cases is the hard reasoning step. Applying
   // written rules to a case is not, and it runs hundreds of times.
   effort: { draft: "high", decide: "low", codify: "medium" },
 };
@@ -23,7 +23,6 @@ export interface AgentDeps {
   client: ModelClient;
   ledger: CostLedger;
   config: AgentConfig;
-  signal?: AbortSignal;
 }
 
 async function ask<S extends z.ZodType>(deps: AgentDeps, schema: S, req: Omit<ModelRequest, "model" | "jsonSchema">): Promise<z.infer<S>> {
@@ -32,7 +31,7 @@ async function ask<S extends z.ZodType>(deps: AgentDeps, schema: S, req: Omit<Mo
     deps.ledger.record({ step: req.step, model: res.model, usage: res.usage, latencyMs: res.latencyMs, source: res.source });
   let res: ModelResponse;
   try {
-    res = await deps.client.call(request, deps.signal);
+    res = await deps.client.call(request);
   } catch (err) {
     if (err instanceof UnusableReplyError) record(err.response);
     throw err;

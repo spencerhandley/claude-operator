@@ -24,7 +24,7 @@ export class AnthropicClient implements ModelClient {
     });
   }
 
-  async call(r: ModelRequest, signal?: AbortSignal): Promise<ModelResponse> {
+  async call(r: ModelRequest): Promise<ModelResponse> {
     const started = performance.now();
     // The helper also attaches a parser that throws on a refusal or a cut-off
     // reply before stop_reason can be read, so only its schema is used.
@@ -42,9 +42,10 @@ export class AnthropicClient implements ModelClient {
         thinking: { type: "adaptive" },
         output_config: { effort: r.effort, format: { type, schema } },
       },
-      signal ? { signal } : undefined,
     );
-    const msg = await stream.finalMessage();
+    const msg = await stream.finalMessage().catch((err: unknown) => {
+      throw err instanceof Anthropic.AuthenticationError ? new Error("Anthropic didn't accept that API key. Check it in Settings.") : err;
+    });
     const response = {
       usage: {
         inputTokens: msg.usage.input_tokens,

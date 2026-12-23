@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ACTION_CODES, type ActionCode } from "../../core/types";
 import { ACTION_SHORT } from "../../core/actions";
+import { isCorrect } from "../../core/grading";
 import type { GatewayEntry } from "../../gateway/gateway";
-import { useDemo } from "../context";
+import { useCost, useDemo, useReplayFit } from "../context";
 import { SECURITY_FINDINGS } from "../../onboarding/company";
 import { Inspect } from "../Inspect";
 import { SecurityGaps } from "../SecurityGaps";
@@ -199,17 +200,20 @@ function Decisions({ entries, button, onClick }: { entries: GatewayEntry[]; butt
   );
 }
 
-function ChangeForm({ entry, submit, onDone }: { entry: GatewayEntry; submit: string; onDone?: () => void }) {
-  const { session, state, manifest } = useDemo();
+function ChangeForm({ entry, submit }: { entry: GatewayEntry; submit: string }) {
+  const { session, state, live, manifest } = useDemo();
   const recorded = manifest?.script.corrections.find((c) => c.caseId === entry.caseId);
   const [action, setAction] = useState<ActionCode>(recorded?.corrected ?? "retry_1d");
   const [reason, setReason] = useState(recorded?.reason ?? "");
+  const fit = useReplayFit();
+  const { replays, liveCost } = useCost();
+  const free = replays && fit.matches && state.proposed.length === 0 && action === recorded?.corrected && reason === recorded.reason;
+  const cost = free ? null : liveCost("codify_correction", 1);
   return (
     <form
       className="change-form"
       onSubmit={(e) => {
         e.preventDefault();
-        onDone?.();
         void session.change(entry.seq, action, reason);
       }}
     >
@@ -219,7 +223,8 @@ function ChangeForm({ entry, submit, onDone }: { entry: GatewayEntry; submit: st
       <textarea aria-label="Your reason" placeholder="Your reason, in a sentence" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} required />
       <div className="actions">
         <button className="btn small" type="submit" disabled={state.busy !== null}>{submit}</button>
-        {recorded && <span className="small muted">The answer is filled in for this demo. Changing it needs an API key.</span>}
+        {cost && <span className="small muted">{cost}</span>}
+        {recorded && !live && <span className="small muted">The answer is filled in for this demo. Changing it needs an API key.</span>}
       </div>
     </form>
   );
@@ -258,7 +263,7 @@ function EntryRow({ entry }: { entry: GatewayEntry }) {
   const corrected = state.corrections.find((c) => c.seq === entry.seq);
   const kind = undone ? "undone" : entry.routing.kind;
   const c = session.caseById(entry.caseId);
-  const right = truth && entry.decision.action !== null && (entry.decision.action === truth.action || (entry.decision.action === "escalate" && truth.personDecided));
+  const right = truth && isCorrect(entry.decision, truth);
 
   return (
     <>
@@ -294,7 +299,7 @@ function EntryRow({ entry }: { entry: GatewayEntry }) {
       {changing && !corrected && (
         <tr>
           <td colSpan={5}>
-            <ChangeForm entry={entry} submit="Save as a proposed rule" onDone={() => setChanging(false)} />
+            <ChangeForm entry={entry} submit="Save as a proposed rule" />
           </td>
         </tr>
       )}
@@ -303,9 +308,17 @@ function EntryRow({ entry }: { entry: GatewayEntry }) {
 }
 
 function Proposals() {
-  const { session, state } = useDemo();
+  const { session, state, manifest } = useDemo();
   const [open, setOpen] = useState(false);
+  const fit = useReplayFit();
+  const { replays, liveCost } = useCost();
   if (state.proposed.length === 0) return null;
+  const script = manifest?.script.corrections ?? [];
+  const recorded = state.corrections.length === script.length && script.every((r, i) => {
+    const c = state.corrections[i];
+    return c?.caseId === r.caseId && c.corrected === r.corrected && c.reason === r.reason;
+  });
+  const cost = replays && fit.matches && recorded ? null : liveCost("practice_rerun", session.plannedCalls().practice);
   const practice = state.practice;
   const allRight = practice?.results.filter((r) => r.correct === practice.tries).length ?? 0;
   return (
@@ -321,7 +334,7 @@ function Proposals() {
       ) : (
         <div className="actions">
           <button className="btn" onClick={() => void session.rerunPractice()} disabled={state.busy !== null}>Check that it works</button>
-          <span className="small muted">Claude redoes this week's payments with the new rule. Nothing is sent.</span>
+          <span className="small muted">Claude redoes this week's payments with the new rule. Nothing is sent.{cost && ` ${cost}`}</span>
         </div>
       )}
       <div><button className="btn quiet small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the details" : "Inspect the new rule"}</button></div>

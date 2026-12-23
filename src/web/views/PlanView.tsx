@@ -8,8 +8,8 @@ const BARS = [0.8, 0.85, 0.9];
 const LIMITS = [100, 250, 500, 1000];
 
 export function PlanView() {
-  const { state, setup, dispatch, go } = useDemo();
-  const underway = state.promotion !== null || state.trial !== null;
+  const { session, state, setup, dispatch, go } = useDemo();
+  const underway = session.testOpened();
 
   const { billing } = PEOPLE;
   const first = billing.name.split(" ")[0];

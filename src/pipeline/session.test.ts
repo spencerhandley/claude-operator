@@ -120,7 +120,68 @@ describe("Session, end to end with a scripted model", () => {
   });
 });
 
+/** A model that fails every call while `down` is set. */
+class FlakyModel extends ScriptedModel {
+  down = false;
+  override async call(r: ModelRequest): Promise<ModelResponse> {
+    if (this.down) throw new Error("The API is down.");
+    return super.call(r);
+  }
+}
+
+describe("When a model call fails", () => {
+  async function testedSession() {
+    const ids = new Session(new ScriptedModel([])).trainingCases().map((c) => c.case.id);
+    const model = new FlakyModel(ids);
+    const session = new Session(model);
+    await session.draft();
+    session.keepRemaining();
+    await session.promotionTest();
+    return { session, model };
+  }
+
+  it("leaves Claude where it was if the trial fails, and the trial can be started again", async () => {
+    const { session, model } = await testedSession();
+    model.down = true;
+    await session.startTrial();
+    expect(session.getState()).toMatchObject({ error: "The API is down.", busy: null, trial: null, area: { step: "drafts" } });
+    model.down = false;
+    await session.startTrial();
+    expect(session.getState()).toMatchObject({ error: null, area: { step: "handles" } });
+    expect(session.getState().trial?.entries).toHaveLength(session.getState().dataset.trial);
+  });
+
+  it("lets the owner send the same answer again if turning it into a rule fails", async () => {
+    const { session, model } = await testedSession();
+    await session.startTrial();
+    const ran = session.getState().trial?.entries.find((e) => e.routing.kind === "executed");
+    if (!ran) throw new Error("expected an action that ran");
+    model.down = true;
+    await session.change(ran.seq, "escalate", "I'll call them.");
+    expect(session.getState().corrections).toHaveLength(0);
+    // Claude's own choice is taken back either way.
+    expect(session.getState().trial?.undone).toEqual([ran.seq]);
+    model.down = false;
+    await session.change(ran.seq, "escalate", "I'll call them.");
+    expect(session.getState()).toMatchObject({ error: null, corrections: [{ seq: ran.seq }], proposed: [{ fromCaseId: ran.caseId }] });
+    expect(session.getState().trial?.undone).toEqual([ran.seq]);
+  });
+});
+
 describe("The owner's answer", () => {
+  it("clears a practice result that didn't include the newest rule", async () => {
+    const { session } = await freshSession();
+    await session.draft();
+    session.keepRemaining();
+    await session.promotionTest();
+    await session.startTrial();
+    await session.change(1, "retry_1d", "Velocity limits reset daily.");
+    await session.rerunPractice();
+    expect(session.getState().practice).not.toBeNull();
+    await session.change(2, "retry_1d", "This one too.");
+    expect(session.getState().practice).toBeNull();
+  });
+
   it("drops the waiting action it replaces, so it can't be approved later", async () => {
     const { session } = await freshSession();
     await session.draft();
@@ -149,7 +210,7 @@ describe("Stepping back", () => {
         const decisions = parseCases(r.user).map((c) => ({ caseId: c.id, action: when(c) ? wrong : teamPolicy(c).action, reason: "x", noteTriedToInstruct: false }));
         return { ...res, output: { decisions } };
       },
-    });
+    }, session.getState().config);
     await session.startTrial();
     return session;
   }
@@ -196,6 +257,19 @@ describe("The owner's limits", () => {
     expect(tight.over).toBe(0);
     expect(loose.over).toBe(0);
     expect(loose.ran).toBeGreaterThan(tight.ran);
+  });
+
+  it("keeps the rules and the limit fixed once the test has opened, so the trial runs on what was tested", async () => {
+    const { session } = await freshSession();
+    await session.draft();
+    session.keepRemaining();
+    const test = session.promotionTest();
+    session.review("R1", "struck");
+    session.setAmountLimit(100_000);
+    await test;
+    session.review("R1", "edited", "Changed my mind.", { then: "escalate" });
+    expect(session.ruleSetKey()).toBe(session.getState().promotion?.ruleSetKey);
+    expect(session.getState().area.amountLimitUsd).toBe(500);
   });
 
   it("keeps the pass mark fixed once the test has run", async () => {
