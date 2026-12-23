@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MIN_CITED_CASES, evidenceIsClean, type RuleEvidence } from "../../core/evidence";
 import { ACTION_CODES, type ReviewedRule } from "../../core/types";
 import { ACTION_SHORT, isActionCode } from "../../core/actions";
@@ -12,6 +12,13 @@ export function RulesView() {
   const original = state.draft?.original ?? null;
   const pending = state.reviews.filter((r) => r.verdict === "pending").length;
   const cost = replay.averageCostUsd("draft_rules", state.config.model);
+
+  // The recorded rules load by themselves. With a key this is a paid call, so it waits for a click.
+  useEffect(() => {
+    const now = session.getState();
+    if (!live && !now.draft && !now.busy) void session.draft();
+  }, [session, live]);
+  const waiting = !original && !live && state.error === null;
 
   // The recorded owner settled one thing the history couldn't: the two-year line.
   const script = manifest?.script ?? null;
@@ -30,6 +37,8 @@ export function RulesView() {
     !live &&
     state.reviews.some((r) => r.verdict === "struck" || (r.verdict === "edited" && recordedPlainRule(r.rule) === null) || (r.verdict === "kept" && asked.includes(r.rule.id)));
 
+  if (waiting) return null;
+
   return (
     <>
       <header className="page-head">
@@ -43,7 +52,7 @@ export function RulesView() {
 
       {!original && (
         <section className="actions">
-          <button className="btn" onClick={() => void session.draft()} disabled={state.busy !== null}>Write down our rules</button>
+          <button className="btn" onClick={() => void session.draft()} disabled={state.busy !== null}>{live ? "Write down our rules" : "Try again"}</button>
           {live && cost !== null && <span className="small muted">Costs about {usd(cost)} on your API key.</span>}
         </section>
       )}
