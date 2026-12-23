@@ -15,7 +15,7 @@ export function HistoryChart({ months, opened }: { months: { month: number; case
       <defs>
         <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="6" height="6" fill="var(--seal-soft)" />
-          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--seal)" strokeWidth="2" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--seal-mark)" strokeWidth="2" />
         </pattern>
       </defs>
       {[0, 50, 100].map((v) => (
@@ -32,14 +32,14 @@ export function HistoryChart({ months, opened }: { months: { month: number; case
             y={y(m.cases)}
             height={y(0) - y(m.cases)}
             rx="2"
-            fill={m.sealed ? (opened ? "var(--seal)" : "url(#hatch)") : "var(--fern)"}
+            fill={m.sealed ? (opened ? "var(--seal-mark)" : "url(#hatch)") : "var(--clay)"}
           />
           <text x={pad.l + i * bw + bw / 2} y={h - 12} textAnchor="middle">{m.month}</text>
         </g>
       ))}
       {firstSealed > 0 && (
         <>
-          <line x1={pad.l + firstSealed * bw} x2={pad.l + firstSealed * bw} y1={4} y2={h - pad.b} stroke="var(--seal)" strokeDasharray="3 3" />
+          <line x1={pad.l + firstSealed * bw} x2={pad.l + firstSealed * bw} y1={4} y2={h - pad.b} stroke="var(--seal-mark)" strokeDasharray="3 3" />
           <text x={pad.l + firstSealed * bw + 6} y={12} style={{ fill: "var(--seal)", fontWeight: 600 }}>
             {opened ? "sealed, opened once" : "sealed"}
           </text>
@@ -79,13 +79,13 @@ export function PassCurve({ counts, tries, bar, k }: { counts: number[]; tries: 
       {[1, 4, 8, 12, 16].filter((j) => j <= tries).map((j) => (
         <text key={j} x={x(j)} y={h - 12} textAnchor="middle">k={j}</text>
       ))}
-      <line x1={pad.l} x2={w - pad.r} y1={y(bar)} y2={y(bar)} stroke="var(--wait)" strokeDasharray="5 4" />
-      <text x={w - pad.r + 6} y={y(bar) + 4} style={{ fill: "var(--wait)", fontWeight: 600 }}>owner's bar</text>
+      <line x1={pad.l} x2={w - pad.r} y1={y(bar)} y2={y(bar)} stroke="var(--ink)" strokeDasharray="5 4" />
+      <text x={w - pad.r + 6} y={y(bar) + 4} style={{ fill: "var(--ink)", fontWeight: 600 }}>owner's bar</text>
       <path d={path(at)} fill="none" stroke="var(--ink-3)" strokeWidth="2" strokeDasharray="2 4" />
       <text x={w - pad.r + 6} y={Math.min(y(at[tries - 1] ?? 1), y(hat[tries - 1] ?? 0) - 14) + 4}>pass@k</text>
-      <path d={path(hat)} fill="none" stroke="var(--fern)" strokeWidth="3" />
-      <circle cx={x(k)} cy={y(hat[k - 1] ?? 0)} r="5" fill="var(--fern)" />
-      <text x={w - pad.r + 6} y={y(hat[tries - 1] ?? 0) + 4} style={{ fill: "var(--fern)", fontWeight: 600 }}>pass^k</text>
+      <path d={path(hat)} fill="none" stroke="var(--clay)" strokeWidth="3" />
+      <circle cx={x(k)} cy={y(hat[k - 1] ?? 0)} r="5" fill="var(--clay)" />
+      <text x={w - pad.r + 6} y={y(hat[tries - 1] ?? 0) + 4} style={{ fill: "var(--clay-text)", fontWeight: 600 }}>pass^k</text>
     </svg>
   );
 }

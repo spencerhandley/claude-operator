@@ -120,6 +120,23 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
 
   return (
     <Demo.Provider value={ctx}>
+      <header className="topbar">
+        <span className="wordmark">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="var(--clay)" />
+            <path d="M9 23h14M11 18h10M13 13h6M15 8h2" stroke="var(--paper)" strokeWidth="2.4" strokeLinecap="round" />
+          </svg>
+          Claude Operator
+        </span>
+        <span className="pill">Concept<span className="long"> prototype, not an Anthropic product</span></span>
+        <span className="mode">{live ? `Live: ${settings.model}` : "Replaying recorded runs. No key needed."}</span>
+        <div className="actions">
+          <button className="btn quiet small" onClick={() => setDrawer(true)}>Settings</button>
+          <button className="btn quiet small" onClick={() => { setGeneration((g) => g + 1); dispatch({ type: "reset" }); setView("connect"); }} disabled={state.busy !== null}>
+            Reset<span className="long"> demo</span>
+          </button>
+        </div>
+      </header>
       <div className="app">
         <aside className="spine">
           <div className="brand">
@@ -154,15 +171,6 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
               ))}
             </div>
           </div>}
-          <div className="spine-foot">
-            <span>{live ? `Live: ${settings.model}` : "Replaying recorded runs. No key needed."}</span>
-            <div className="actions">
-              <button className="btn quiet small" onClick={() => setDrawer(true)}>Settings</button>
-              <button className="btn quiet small" onClick={() => { setGeneration((g) => g + 1); dispatch({ type: "reset" }); setView("connect"); }} disabled={state.busy !== null}>
-                Reset demo
-              </button>
-            </div>
-          </div>
         </aside>
         <main>
           {state.busy && (

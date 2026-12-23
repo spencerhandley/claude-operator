@@ -64,6 +64,7 @@ export function ConnectView() {
             return (
               <li key={c.id} className={on ? "on" : undefined}>
                 <div className="connector-row">
+                  <span className="tile" aria-hidden="true">{c.name.charAt(0)}</span>
                   <div>
                     <h3>{c.name}</h3>
                     <span className="small muted">{c.kind}{c.required && !on ? ", needed for the audit" : ""}</span>
