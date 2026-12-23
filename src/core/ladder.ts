@@ -35,7 +35,7 @@ export interface AreaPolicy {
   tier: RiskTier;
   /** The owner's bar for the lower 95% bound of pass^k. */
   bar: number;
-  /** Customer-facing actions above this amount always go to a person. */
+  /** Actions above this amount wait for a person, except pausing collection during a dispute. */
   amountLimitUsd: number;
 }
 
@@ -151,13 +151,18 @@ export function liveCheck(pass1: number, decisions: number, errors: number): Liv
   };
 }
 
+export interface Demotion {
+  to: Step;
+  reason: DemotionReason;
+}
+
 export type DemotionReason = { kind: "hard_rule"; detail: string } | { kind: "live_errors"; detail: string };
 
 /**
  * The rule that promotes also demotes. A hard-rule break steps the area back
  * at once; live errors above the predicted range step it back too.
  */
-export function demotion(area: AreaPolicy, check: LiveCheck | null, hardRuleBreaks: string[]): { to: Step; reason: DemotionReason } | null {
+export function demotion(area: AreaPolicy, check: LiveCheck | null, hardRuleBreaks: string[]): Demotion | null {
   if (area.step !== "handles") return null;
   const first = hardRuleBreaks[0];
   if (first !== undefined) return { to: "drafts", reason: { kind: "hard_rule", detail: first } };

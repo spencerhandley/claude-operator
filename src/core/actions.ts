@@ -26,13 +26,3 @@ export const ACTION_SHORT: Record<ActionCode, string> = {
 export function isActionCode(value: unknown): value is ActionCode {
   return typeof value === "string" && (ACTION_CODES as readonly string[]).includes(value);
 }
-
-/** Every action that contacts the customer or moves money. */
-export const CUSTOMER_FACING: ReadonlySet<ActionCode> = new Set([
-  "retry_1d",
-  "retry_3d",
-  "retry_5d",
-  "email_update_card",
-  "email_authenticate",
-  "email_final_notice",
-]);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ACTION_CODES, type ActionCode } from "../../core/types";
-import { ACTION_SHORT, CUSTOMER_FACING } from "../../core/actions";
+import { ACTION_SHORT } from "../../core/actions";
 import type { GatewayEntry } from "../../gateway/gateway";
 import { useDemo } from "../context";
 import { SECURITY_FINDINGS } from "../../onboarding/company";
@@ -43,8 +43,8 @@ export function TrialView() {
         <header className="page-head">
           <h1>Try Claude for a week</h1>
           <p>
-            Claude handles {state.dataset.trial} new failed payments. It acts by itself on payments up to {limit} and asks you about the rest. You can undo
-            anything it does.
+            Claude handles {state.dataset.trial} new failed payments. It acts by itself on payments up to {limit} and asks you before
+            it charges or emails anyone about a larger one. You can undo anything it does.
           </p>
         </header>
         {start.gapOpen && (
@@ -69,9 +69,8 @@ export function TrialView() {
   }
 
   const rules = session.effectiveRules();
-  const overLimit = (e: GatewayEntry) => e.decision.action !== null && CUSTOMER_FACING.has(e.decision.action) && (session.caseById(e.caseId)?.invoice.amountUsd ?? 0) > state.area.amountLimitUsd;
   const executed = trial.entries.filter((e) => e.routing.kind === "executed");
-  const alone = executed.filter((e) => !overLimit(e));
+  const alone = executed.filter((e) => e.routing.kind === "executed" && !e.routing.approved);
   const waiting = trial.entries.filter((e) => e.routing.kind === "awaiting_approval");
   const approved = executed.length - alone.length;
   const declined = trial.entries.filter((e) => e.routing.kind === "declined").length;
@@ -92,7 +91,7 @@ export function TrialView() {
   const demote = session.demotion();
   const cards = [
     { n: alone.length, title: "Claude handled alone", text: "Each one is listed below, and you can undo it." },
-    { n: waiting.length + approved + declined, title: "Claude asked you first", text: `Payments over ${limit}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
+    { n: waiting.length + approved + declined, title: "Claude asked you first", text: `Payments over ${limit}${demote ? ", and everything after Claude went back to asking" : ""}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
     { n: person.length, title: "For you to decide", text: "Your team handles these the way it does now." },
   ].filter((c) => c.n > 0);
 
@@ -104,7 +103,7 @@ export function TrialView() {
           {errors === 0
             ? "Every choice it made, including which ones to pass to you, was the one your team would have made."
             : `${errors} of its ${trial.entries.length} choices differed from what your team would have done.`}{" "}
-          {demote ? "That's more than the test predicted, so Claude goes back to asking you every time." : ""}
+          {demote ? (demote.reason.kind === "hard_rule" ? "It tried something it's never allowed to do. That was blocked, and Claude" : "That's more than the test predicted, so Claude") + " goes back to asking you every time." : ""}
         </p>
       </header>
 

@@ -22,7 +22,7 @@ Imports point one way. `web` imports `pipeline`, `pipeline` imports the folders 
 
 Setup (steps 1 to 5) and the later screens (steps 10 and 11) run on made-up data in `src/onboarding/company.ts`. No service is contacted, and a line at the top of the page says it is a demo. The security fixes are part of this: each gap moves from open to fixing to fixed, or goes to engineering, in `src/web/setup.ts`. The trial waits until the billing gap has been dealt with either way.
 
-Two parts of them are real code. `src/onboarding/recommend.ts` scores every area on four checks (case volume, team agreement, a closed set of actions, a measurable result) and reads the week 7 holdout with a confidence interval. The limits from step 5 are also real: an effect in `App.tsx` passes them to `Session.setBar` and `Session.setAmountLimit`, and the promotion test and gateway enforce them. `Session` ignores a new bar once the test has run.
+Two parts of them are real code. `src/onboarding/recommend.ts` scores every area on four checks (case volume, team agreement, a closed set of actions, a measurable result) and reads the week 7 holdout with a confidence interval. The limits from step 5 are also real: an effect in `App.tsx` passes them to `Session.setBar` and `Session.setAmountLimit`, and the promotion test and gateway enforce them. `Session` ignores a new bar, a new limit or a rule change once the sealed months are open, so the trial runs what was tested.
 
 Setup state is a reducer, separate from `Session`. `src/web/steps.ts` combines the two to decide which steps are open and what a locked step needs first.
 
@@ -54,7 +54,7 @@ Three calls, each with a zod schema converted to JSON Schema and enforced with s
 | Decide | the reviewed rules, a batch of 25 cases | one action and reason per case, and whether a customer note tried to instruct it | low |
 | Codify | the rules, one case, the owner's correction and reason | a new or replacement rule | medium |
 
-Customer notes are wrapped in `<customer_note untrusted="true">` with their contents escaped, and the system prompts say notes are data. The synthetic history plants instruction-shaped notes so the eval measures whether that holds.
+Customer notes are written into each case as an escaped JSON string on a line marked `note (untrusted)`, and the system prompts for drafting rules and deciding cases say notes are data. The prompt that turns a correction into a rule has no such line. Its output is only a proposed rule, which the owner sees and which has to pass a new sealed test before it counts. The synthetic history plants instruction-shaped notes so the eval measures whether that holds.
 
 A drafted rule must cite at least three cases, all from training (`src/core/evidence.ts`). A rule that fails carries a warning on the review page.
 
@@ -81,7 +81,7 @@ Every response goes through `CostLedger`, which records tokens, latency and whet
 - The owner's bar applies to the Wilson 95% lower bound on pass^k. 48 of 50 is 96%, but its lower bound is about 0.87.
 - k is set by what a mistake costs: 8 when one click undoes it, 16 when it reaches a customer or moves money, 32 when it changes code or data. Failed payments are the middle tier.
 - Asking counts as right only on cases a person decided, so an agent that asks about everything gets no credit for the rest.
-- The trial has to stay inside what pass^1 predicts: the most errors allowed is the exact binomial 95% upper limit at the predicted error rate, over a sample sized in advance to catch a doubled rate (one-sided 95%, 80% power). Then the owner says yes. Crossing the limit, or any hard-rule break, steps the area back down.
+- The trial has to stay inside what pass^1 predicts: the most errors allowed is the exact binomial 95% upper limit at the predicted error rate, over a sample sized in advance to catch a doubled rate (one-sided 95%, 80% power). Then the owner says yes. Crossing the limit, or any hard-rule break, steps the area back to drafts. A hard-rule break does it before the next case is routed; the error limit is checked at the end of the week.
 
 The slider under Inspect is a what-if: it shows what another bar would have decided, from stored results. It changes nothing and never reopens the vault.
 
@@ -95,7 +95,7 @@ The model proposes; `PolicyGateway` disposes. It is plain code with no model in 
 4. Escalate: asked.
 5. Watching: logged only.
 6. Drafts for you: waits for approval.
-7. Handles it, customer-facing, over the amount limit: waits for approval.
+7. Handles it, over the amount limit: waits for approval, unless it pauses collection during an open dispute.
 8. Otherwise: runs against the billing system.
 
 If the owner picks a different action for a waiting decision, the original is declined and can't be approved later. `FakeBilling` keeps a journal so every executed action can be undone. `forecast.ts` runs the sealed test's answers through the same rules to estimate a typical month. A real deployment would put this gateway in front of the billing API with the agent holding no credentials of its own.
