@@ -14,7 +14,7 @@ export interface RuleEvidence {
 /**
  * Check a drafted rule's citations against the cases the rule writer was
  * allowed to see. A citation outside that set is either made up or a leak
- * from the sealed slice; both disqualify the rule from the review queue.
+ * from the sealed slice; either way the owner sees a warning on that rule.
  */
 export function checkEvidence(rule: HouseRule, trainingIds: ReadonlySet<string>): RuleEvidence {
   const unique = [...new Set(rule.citedCaseIds)];

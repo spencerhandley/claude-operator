@@ -16,6 +16,8 @@ export type Routing =
   | { kind: "awaiting_approval"; why: string }
   | { kind: "asked"; why: string }
   | { kind: "observed"; why: string }
+  /** The owner chose something else, so Claude's choice can no longer run. */
+  | { kind: "declined"; why: string }
   | { kind: "blocked"; why: string; hardRule: boolean };
 
 export interface GatewayEntry {
@@ -77,6 +79,14 @@ export class PolicyGateway {
     const { action } = entry.decision;
     if (entry.routing.kind !== "awaiting_approval" || action === null) throw new Error("Only waiting actions can be approved.");
     entry.routing = { kind: "executed", journalId: this.billing.apply({ id: entry.caseId }, action) };
+    return entry;
+  }
+
+  /** A person chose something else. The waiting action is dropped and can't be approved later. */
+  decline(seq: number): GatewayEntry {
+    const entry = this.#find(seq);
+    if (entry.routing.kind !== "awaiting_approval") throw new Error("Only waiting actions can be declined.");
+    entry.routing = { kind: "declined", why: "The owner chose something else and handles this one." };
     return entry;
   }
 

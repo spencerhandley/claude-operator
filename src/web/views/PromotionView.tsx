@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ACTION_SHORT } from "../../core/actions";
-import { K_FOR_TIER, STEP_LABELS, fmt, type PromotionOutcome, type PromotionStats } from "../../core/ladder";
+import { K_FOR_TIER, STEP_LABELS, fmt, type PromotionStats } from "../../core/ladder";
 import type { CaseResult } from "../../core/grading";
 import { HISTORY_MONTHS, TRAINING_MONTHS } from "../../data/fernhill";
 import { useDemo, useReplayFit } from "../context";
@@ -83,9 +83,8 @@ function Results() {
   const { session, state, go } = useDemo();
   const trial = useTrialStart();
   const p = state.promotion;
-  const [bar, setBar] = useState(state.area.bar);
-  const outcome = session.promotionOutcome(bar);
-  const month = session.forecast(bar);
+  const outcome = session.promotionOutcome();
+  const month = session.forecast();
   const stats = outcome?.stats;
   if (!p || !outcome || !stats || !month) return null;
   const earns = outcome.kind === "earns_trial";
@@ -153,26 +152,27 @@ function Results() {
       )}
 
       <Inspect label="Inspect how we got here">
-        <Evidence bar={bar} setBar={setBar} outcome={outcome} stats={stats} misses={misses} noisy={noisy} />
+        <Evidence stats={stats} misses={misses} noisy={noisy} />
       </Inspect>
     </>
   );
 }
 
 interface EvidenceProps {
-  bar: number;
-  setBar: (bar: number) => void;
-  outcome: PromotionOutcome;
   stats: PromotionStats;
   misses: CaseResult[];
   noisy: number;
 }
 
-function Evidence({ bar, setBar, outcome, stats, misses, noisy }: EvidenceProps) {
+function Evidence({ stats, misses, noisy }: EvidenceProps) {
   const { session, state } = useDemo();
   const [peek, setPeek] = useState<string | null>(null);
+  // Trying another pass mark is a what-if. The owner's own one decides, on this page and in Session.
+  const [bar, setBar] = useState(state.area.bar);
   const p = state.promotion;
-  if (!p) return null;
+  const outcome = session.promotionOutcome(bar);
+  if (!p || !outcome) return null;
+  const whatIf = bar !== state.area.bar;
 
   return (
     <>
@@ -183,14 +183,17 @@ function Evidence({ bar, setBar, outcome, stats, misses, noisy }: EvidenceProps)
 
       <section>
         <div className={`verdict-banner ${outcome.kind === "earns_trial" ? "earns" : "stays"}`}>
-          <h3>{outcome.kind === "earns_trial" ? `Earns a trial at “${STEP_LABELS[outcome.to]}”` : "Stays at “Drafts for you”"}</h3>
+          <h3>
+            {whatIf ? `With a pass mark of ${fmt(bar, 2)}: ` : ""}
+            {outcome.kind === "earns_trial" ? `${whatIf ? "earns" : "Earns"} a trial at “${STEP_LABELS[outcome.to]}”` : `${whatIf ? "stays" : "Stays"} at “Drafts for you”`}
+          </h3>
           <ul>{outcome.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
         </div>
         <div className="bar-control">
-          <label htmlFor="bar"><strong>Owner's bar</strong> for the lower bound</label>
-          <input id="bar" type="range" min={0.7} max={0.99} step={0.01} value={bar} onChange={(e) => setBar(Number(e.target.value))} onMouseUp={() => session.setBar(bar)} onKeyUp={() => session.setBar(bar)} onTouchEnd={() => session.setBar(bar)} />
+          <label htmlFor="bar"><strong>Try another pass mark</strong></label>
+          <input id="bar" type="range" min={0.7} max={0.99} step={0.01} value={bar} onChange={(e) => setBar(Number(e.target.value))} />
           <span>{fmt(bar, 2)}</span>
-          <span className="small muted">Moving it recomputes the decision from the same results. No new calls.</span>
+          <span className="small muted">Your pass mark of {fmt(state.area.bar, 2)} is the one that counts. This only shows what another would have decided.</span>
         </div>
       </section>
 

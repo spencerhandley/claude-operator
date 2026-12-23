@@ -7,16 +7,19 @@ export function SettingsDrawer({ settings, onSave, onClose }: { settings: Settin
   const { manifest } = useDemo();
   const [draft, setDraft] = useState(settings);
   const key = useRef<HTMLInputElement>(null);
+  // Focus moves in once and goes back when the drawer closes.
   useEffect(() => {
     const before = document.activeElement;
     key.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("keydown", onKey);
       if (before instanceof HTMLElement) before.focus();
     };
   }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div className="drawer-backdrop" onClick={onClose}>
       <div className="drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>

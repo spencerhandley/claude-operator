@@ -212,17 +212,18 @@ export class Session {
     return ruleSetKey(this.effectiveRules());
   }
 
+  /** The decision at the owner's bar. Another bar is a what-if on the same evidence and changes nothing. */
   promotionOutcome(bar = this.#state.area.bar): PromotionOutcome | null {
     const p = this.#state.promotion;
     if (!p) return null;
-    // The slice was fresh when this run opened it; the bar is a what-if on the same evidence.
+    // The slice was fresh when this run opened it.
     return decidePromotion({ ...this.#state.area, step: "drafts", bar }, { results: p.results, triesPerCase: p.triesPerCase, sliceFresh: true });
   }
 
   /** What the owner can expect in a month at the step the test supports. */
-  forecast(bar = this.#state.area.bar): MonthForecast | null {
+  forecast(): MonthForecast | null {
     const p = this.#state.promotion;
-    const outcome = this.promotionOutcome(bar);
+    const outcome = this.promotionOutcome();
     if (!p || !outcome) return null;
     const step = outcome.kind === "earns_trial" ? outcome.to : "drafts";
     return forecastMonth({ ...this.#state.area, step }, p.results, (id) => this.#cases.get(id), HISTORY_MONTHS - TRAINING_MONTHS);
@@ -297,11 +298,13 @@ export class Session {
     });
   }
 
+  /** The owner's pass mark. Fixed once the test has run, so nobody can lower it to fit the result. */
   setBar(bar: number): void {
+    if (this.#state.promotion) return;
     this.#set({ area: { ...this.#state.area, bar } });
   }
 
-  /** The owner's limit on actions that run without approval. Set when the plan is signed. */
+  /** The owner's limit on actions that run without approval. */
   setAmountLimit(amountLimitUsd: number): void {
     this.#set({ area: { ...this.#state.area, amountLimitUsd } });
   }
@@ -377,13 +380,19 @@ export class Session {
   /**
    * "I'd change it": the owner's answer becomes a proposed rule (via the
    * model) and a practice case (the case with the owner's answer). Neither
-   * touches the sealed slice.
+   * touches the sealed slice. Claude's own choice is taken back: undone if it
+   * ran, dropped if it was waiting. The owner deals with this one payment; the
+   * rule covers the next one.
    */
   async change(seq: number, corrected: ActionCode, reason: string): Promise<void> {
     const entry = this.#gateway.log().find((x) => x.seq === seq);
     const c = entry ? this.#cases.get(entry.caseId) : undefined;
     if (!entry || !c) return;
     if (entry.routing.kind === "executed" && !this.#state.trial?.undone.includes(seq)) this.undo(seq);
+    if (entry.routing.kind === "awaiting_approval") {
+      this.#gateway.decline(seq);
+      this.#syncTrial();
+    }
     const correction: TrialCorrection = { seq, caseId: c.id, chosen: entry.decision.action, corrected, reason };
     this.#set({ corrections: [...this.#state.corrections, correction] });
     const rules = [...this.effectiveRules(), ...this.#state.proposed.map((p) => p.rule)];

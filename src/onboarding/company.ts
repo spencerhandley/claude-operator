@@ -237,24 +237,30 @@ export const WORK_AREAS: readonly WorkArea[] = [
   },
 ];
 
+export type FindingId = "webhook" | "bucket" | "function" | "keys" | "twostep" | "deps";
+
 export interface SecurityFinding {
-  id: string;
+  id: FindingId;
   source: ConnectorId;
   reach: "Anyone on the internet" | "Anyone with a login" | "Needs another failure first";
   title: string;
   detail: string;
   /** What to hand the person who fixes it. */
   technical: string;
+  /** The tool Claude has to change to close the gap. */
+  fixIn: ConnectorId;
+  /** What Claude reports once it has closed the gap, and how it checked. */
+  fixed: string;
 }
 
 /** Ranked by what an outsider could reach. */
 export const SECURITY_FINDINGS: readonly SecurityFinding[] = [
-  { id: "webhook", source: "stripe", reach: "Anyone on the internet", title: "Someone could fake a payment", detail: "Your billing system accepts “payment received” messages without checking who sent them. This has to be fixed before the trial week.", technical: "Payment webhook accepts unsigned events" },
-  { id: "bucket", source: "github", reach: "Anyone on the internet", title: "Old invoices are open to anyone", detail: "3,100 invoice files from 2023 can be read without a login.", technical: "Storage bucket with old invoice PDFs is public" },
-  { id: "function", source: "github", reach: "Anyone on the internet", title: "Customer names can be looked up without a login", detail: "Anyone who guesses an account number can see the customer's name and size.", technical: "Export function has no login check" },
-  { id: "keys", source: "github", reach: "Anyone with a login", title: "An old password in your code still works", detail: "Someone with access to the code could send email as Fernhill.", technical: "Two keys in the commit history, one of them still active" },
-  { id: "twostep", source: "zendesk", reach: "Needs another failure first", title: "Some support logins need only a password", detail: "14 of 48 people, including 2 admins, haven't turned on two-step sign-in.", technical: "Two-step sign-in isn't enforced" },
-  { id: "deps", source: "github", reach: "Needs another failure first", title: "Some of your software needs updating", detail: "17 parts have known security problems, and 2 of them face the internet.", technical: "17 dependencies with known vulnerabilities, 2 in request handling" },
+  { id: "webhook", source: "stripe", reach: "Anyone on the internet", title: "Someone could fake a payment", detail: "Your billing system accepts “payment received” messages without checking who sent them. This has to be fixed before the trial week.", technical: "Payment webhook accepts unsigned events", fixIn: "github", fixed: "Your billing system now checks that each message really came from Stripe. Claude sent it a fake one, and it was refused." },
+  { id: "bucket", source: "github", reach: "Anyone on the internet", title: "Old invoices are open to anyone", detail: "3,100 invoice files from 2023 can be read without a login.", technical: "Storage bucket with old invoice PDFs is public", fixIn: "github", fixed: "The files now need a login. Claude tried to open one without a login and couldn't." },
+  { id: "function", source: "github", reach: "Anyone on the internet", title: "Customer names can be looked up without a login", detail: "Anyone who guesses an account number can see the customer's name and size.", technical: "Export function has no login check", fixIn: "github", fixed: "Looking up a customer now needs a login. Claude tried without one and was turned away." },
+  { id: "keys", source: "github", reach: "Anyone with a login", title: "An old password in your code still works", detail: "Someone with access to the code could send email as Fernhill.", technical: "Two keys in the commit history, one of them still active", fixIn: "github", fixed: "The old password no longer works, and the app that sends your email has a new one. Claude sent a test email to check." },
+  { id: "twostep", source: "zendesk", reach: "Needs another failure first", title: "Some support logins need only a password", detail: "14 of 48 people, including 2 admins, haven't turned on two-step sign-in.", technical: "Two-step sign-in isn't enforced", fixIn: "zendesk", fixed: "Two-step sign-in is now required. The 14 people without it set it up the next time they log in." },
+  { id: "deps", source: "github", reach: "Needs another failure first", title: "Some of your software needs updating", detail: "17 parts have known security problems, and 2 of them face the internet.", technical: "17 dependencies with known vulnerabilities, 2 in request handling", fixIn: "github", fixed: "All 17 parts are up to date. Claude ran your product's own tests afterward, and they passed." },
 ];
 
 export type StageId = "inventory" | "security" | "link" | "map" | "score";
@@ -292,7 +298,6 @@ export function auditEvents(connected: ReadonlySet<ConnectorId>): AuditEvent[] {
 export const OFF_LIMITS = ["Changing prices", "Closing accounts", "Hiring, pay and firing", "Anything a lawyer signs"] as const;
 
 export const PEOPLE = {
-  ceo: "Maya Lindqvist, CEO",
   billing: {
     name: "Priya Nair",
     role: "Billing specialist",

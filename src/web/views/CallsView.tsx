@@ -88,7 +88,7 @@ export function CallsView() {
               this page sends the same prompt without them, so live input counts run a little lower. Cache writes are priced at the five-minute rate.
             </li>
           )}
-          <li>Output tokens include Claude's thinking, which is always on for {session.getState().config.model}. Effort is set per step: high to draft rules, low to apply them.</li>
+          <li>Output tokens include Claude's thinking. Claude decides how much each question needs. Effort is set per step: high to draft rules, low to apply them.</li>
         </ul>
       </section>
       </Inspect>

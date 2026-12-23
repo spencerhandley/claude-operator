@@ -158,6 +158,7 @@ function RuleRow({ reviewed, evidence, openEdit }: { reviewed: ReviewedRule; evi
           <h3>{plain.title}</h3>
           <p className="says">{plain.text}</p>
         </div>
+        {!clean && <p className="small" style={{ color: "var(--wait)" }}>Claude couldn't back this one up with enough past payments. Check it closely.</p>}
         {VERDICT_TAG[verdict] && <span className={`tag ${verdict === "struck" ? "undone" : "executed"}`}>{VERDICT_TAG[verdict]}</span>}
         {editing && (
           <div className="edit-form">

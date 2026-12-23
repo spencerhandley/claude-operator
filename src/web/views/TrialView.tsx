@@ -3,7 +3,10 @@ import { ACTION_CODES, type ActionCode } from "../../core/types";
 import { ACTION_SHORT, CUSTOMER_FACING } from "../../core/actions";
 import type { GatewayEntry } from "../../gateway/gateway";
 import { useDemo } from "../context";
+import { SECURITY_FINDINGS } from "../../onboarding/company";
 import { Inspect } from "../Inspect";
+import { SecurityGaps } from "../SecurityGaps";
+import { TRIAL_BLOCKER } from "../setup";
 import { ACTION_PLAIN, dollars, plainRule, ruleBehind, whatHappened } from "../plain";
 import { useTrialStart } from "../useTrialStart";
 import { CasePeek } from "./RulesView";
@@ -14,12 +17,14 @@ const ROUTING_LABEL: Record<GatewayEntry["routing"]["kind"], string> = {
   asked: "Asked a person",
   observed: "Logged only",
   blocked: "Blocked",
+  declined: "Changed by you",
 };
 
 const SHOWN = 3;
+const blocker = SECURITY_FINDINGS.filter((f) => f.id === TRIAL_BLOCKER);
 
 export function TrialView() {
-  const { session, state, live, manifest, dispatch, go, openSettings } = useDemo();
+  const { session, state, setup, live, manifest, go, openSettings } = useDemo();
   const start = useTrialStart();
   const trial = state.trial;
   const limit = dollars(state.area.amountLimitUsd);
@@ -45,9 +50,14 @@ export function TrialView() {
         {start.gapOpen && (
           <section className="guide">
             <h2>Close one security gap first</h2>
-            <p>Claude found that someone could send your billing system a fake “payment received” message. Engineering needs to fix that before Claude works on real payments.</p>
-            <div className="actions"><button className="btn" onClick={() => dispatch({ type: "send_gaps" })}>Send it to engineering</button></div>
+            <p>Claude found this when it looked around. It has to be dealt with before Claude works on real payments.</p>
+            <SecurityGaps findings={blocker} />
           </section>
+        )}
+        {!start.gapOpen && (
+          <p className="small muted" role="status">
+            {setup.gaps[TRIAL_BLOCKER] === "fixed" ? "Claude fixed the billing security gap it found earlier." : "Engineering has the billing security gap that Claude found earlier."}
+          </p>
         )}
         <section className="actions">
           <button className="btn" onClick={start.start} disabled={!start.ready}>Start the trial week</button>
@@ -64,6 +74,7 @@ export function TrialView() {
   const alone = executed.filter((e) => !overLimit(e));
   const waiting = trial.entries.filter((e) => e.routing.kind === "awaiting_approval");
   const approved = executed.length - alone.length;
+  const declined = trial.entries.filter((e) => e.routing.kind === "declined").length;
   const person = trial.entries.filter((e) => e.routing.kind === "asked" || e.routing.kind === "blocked");
   const reasons = new Map<string, number>();
   for (const e of person) {
@@ -81,7 +92,7 @@ export function TrialView() {
   const demote = session.demotion();
   const cards = [
     { n: alone.length, title: "Claude handled alone", text: "Each one is listed below, and you can undo it." },
-    { n: waiting.length + approved, title: "Claude asked you first", text: `Payments over ${limit}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
+    { n: waiting.length + approved + declined, title: "Claude asked you first", text: `Payments over ${limit}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
     { n: person.length, title: "For you to decide", text: "Your team handles these the way it does now." },
   ].filter((c) => c.n > 0);
 
