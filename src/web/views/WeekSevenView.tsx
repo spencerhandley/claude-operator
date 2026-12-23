@@ -63,7 +63,7 @@ export function WeekSevenView() {
             </div>
           ) : (
             <Reply>{week7.velocityRule === "accepted"
-              ? "Done. I'll do that from today, and it will be part of my next test."
+              ? "Thanks. I'll add it to my next test and stop asking you once I pass."
               : "Okay. I'll keep asking you about these."}</Reply>
           )}
         </Message>

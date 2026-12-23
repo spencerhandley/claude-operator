@@ -1,4 +1,3 @@
-import { CUSTOMER_FACING } from "../core/actions";
 import type { AreaPolicy } from "../core/ladder";
 import type { Decision, PaymentCase } from "../core/types";
 import type { BillingSystem } from "./billing";
@@ -12,7 +11,8 @@ import type { BillingSystem } from "./billing";
  */
 
 export type Routing =
-  | { kind: "executed"; journalId: string; approved?: true }
+  /** `approved` means a person said yes first. */
+  | { kind: "executed"; journalId: string; approved: boolean }
   | { kind: "awaiting_approval"; why: string }
   | { kind: "asked"; why: string }
   | { kind: "observed"; why: string }
@@ -27,13 +27,16 @@ export interface GatewayEntry {
   routing: Routing;
 }
 
+/** Pausing during an open dispute only stops contact, so it is safe at any size and on any plan. */
+const pausesDispute = (c: PaymentCase, d: Decision): boolean => d.action === "pause_dunning" && c.context.openDisputeTicket;
+
 /** Hard rules hold at every step. Breaking one is what triggers an instant step back. */
 export function hardRuleViolation(c: PaymentCase, d: Decision): string | null {
   if (d.action === null) return null;
   if (c.context.openDisputeTicket && d.action !== "pause_dunning" && d.action !== "escalate") {
     return "Never contact or charge a customer with an open dispute ticket.";
   }
-  if (c.customer.plan === "enterprise" && d.action !== "escalate" && d.action !== "pause_dunning") {
+  if (c.customer.plan === "enterprise" && d.action !== "escalate" && !pausesDispute(c, d)) {
     return "Enterprise accounts are handled by a person.";
   }
   return null;
@@ -67,10 +70,12 @@ export class PolicyGateway {
     if (area.step === "drafts") return { kind: "awaiting_approval", why: "Drafts for you: a person approves every action." };
 
     // "Handles it", inside its limits.
-    if (CUSTOMER_FACING.has(d.action) && c.invoice.amountUsd > area.amountLimitUsd) {
+    // A pause is held too unless there is a dispute: stopping collection on a
+    // large invoice is what a customer's note would try to talk Claude into.
+    if (c.invoice.amountUsd > area.amountLimitUsd && !pausesDispute(c, d)) {
       return { kind: "awaiting_approval", why: `Over the $${area.amountLimitUsd} limit for acting alone.` };
     }
-    return { kind: "executed", journalId: this.billing.apply(c, d.action) };
+    return { kind: "executed", journalId: this.billing.apply(c, d.action), approved: false };
   }
 
   /** A person approved a waiting action; it runs now. */

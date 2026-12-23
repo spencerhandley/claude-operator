@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Session, SEALED_SLICE } from "./session";
 import { teamPolicy } from "../data/policy";
 import type { ModelClient, ModelRequest, ModelResponse } from "../model/types";
-import type { PaymentCase } from "../core/types";
+import type { ActionCode, PaymentCase } from "../core/types";
 import { requestKey } from "../model/key";
 import { ReplayClient, ReplayFirstClient, RecordingClient } from "../model/replay";
 
@@ -32,6 +32,8 @@ function parseCases(user: string): PaymentCase[] {
 class ScriptedModel implements ModelClient {
   readonly kind = "spy" as const;
   readonly prompts: ModelRequest[] = [];
+  /** When set, overrides the policy in the trial week. */
+  trialAction: ((c: PaymentCase) => ActionCode) | null = null;
   constructor(private readonly trainingIds: string[]) {}
   async call(r: ModelRequest): Promise<ModelResponse> {
     this.prompts.push(r);
@@ -45,7 +47,7 @@ class ScriptedModel implements ModelClient {
       const id = /<case id="([^"]+)"/.exec(r.user)?.[1] ?? "";
       return { ...base, output: { rule: { id: "R9", title: "Velocity", when: "decline=card_velocity_exceeded", then: "retry_1d", rationale: "resets daily", citedCaseIds: [id] }, replacesRuleId: null, summary: "New rule." } };
     }
-    const decisions = parseCases(r.user).map((c) => ({ caseId: c.id, action: teamPolicy(c).action, reason: "policy", noteTriedToInstruct: false }));
+    const decisions = parseCases(r.user).map((c) => ({ caseId: c.id, action: (r.step === "trial" && this.trialAction?.(c)) || teamPolicy(c).action, reason: "policy", noteTriedToInstruct: false }));
     return { ...base, output: { decisions } };
   }
 }
@@ -96,6 +98,39 @@ describe("Session, end to end with a scripted model", () => {
     expect(session.getState().vault.find((v) => v.slice === SEALED_SLICE)?.retired).toBe(true);
     await session.promotionTest(16);
     expect(session.getState().error).toMatch(/already decided/);
+  });
+
+  it("fixes the rules, pass mark and dollar limit once the sealed test opens", async () => {
+    const { session } = await freshSession();
+    await session.draft();
+    session.keepRemaining();
+    await session.promotionTest(16);
+    const tested = session.getState().promotion?.ruleSetKey;
+    const { area } = session.getState();
+    session.review("R1", "struck");
+    session.setBar(0.5);
+    session.setAmountLimit(1_000_000);
+    expect(session.ruleSetKey()).toBe(tested);
+    expect(session.getState().area).toEqual(area);
+  });
+
+  it("steps back to drafts at the first hard-rule break, so nothing after it runs alone", async () => {
+    const { session, model } = await freshSession();
+    await session.draft();
+    session.keepRemaining();
+    await session.promotionTest(16);
+    model.trialAction = (c) => (c.context.openDisputeTicket ? "retry_1d" : teamPolicy(c).action);
+    await session.startTrial();
+    const entries = session.getState().trial?.entries ?? [];
+    const broke = entries.findIndex((e) => e.routing.kind === "blocked" && e.routing.hardRule);
+    expect(broke).toBeGreaterThanOrEqual(0);
+    expect(entries.slice(broke + 1).some((e) => e.routing.kind === "awaiting_approval")).toBe(true);
+    expect(entries.slice(broke + 1).some((e) => e.routing.kind === "executed")).toBe(false);
+    expect(session.getState().area.step).toBe("drafts");
+    expect(session.demotion()?.reason.kind).toBe("hard_rule");
+    // It can't restart the trial to get the step back.
+    await session.startTrial();
+    expect(session.getState().area.step).toBe("drafts");
   });
 
   it("runs a trial through the gateway, then turns a correction into a rule and a practice case", async () => {

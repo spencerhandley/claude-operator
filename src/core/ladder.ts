@@ -35,7 +35,7 @@ export interface AreaPolicy {
   tier: RiskTier;
   /** The owner's bar for the lower 95% bound of pass^k. */
   bar: number;
-  /** Customer-facing actions above this amount always go to a person. */
+  /** Actions above this amount wait for a person, except pausing collection during a dispute. */
   amountLimitUsd: number;
 }
 

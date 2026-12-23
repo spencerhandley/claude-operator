@@ -103,7 +103,7 @@ export function RulesView() {
             <button className="btn" onClick={() => { session.keepRemaining(); go("promotion"); }} disabled={question}>
               {fixed ? "See the test" : pending > 0 ? "These rules look right" : "Continue to the test"}
             </button>
-            <span className="small muted">{question ? "Answer Claude's question first." : pending > 0 ? "Next, we test Claude on them." : ""}</span>
+            <span className="small muted">{fixed ? "" : question ? "Answer Claude's question first." : pending > 0 ? "Next, we test Claude on them." : ""}</span>
           </section>
 
           <Inspect label="Inspect how Claude wrote these">

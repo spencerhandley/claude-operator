@@ -44,8 +44,8 @@ export function TrialView() {
         <header className="page-head">
           <h1>Try Claude for a week</h1>
           <p>
-            Claude handles {state.dataset.trial} new failed payments. It acts by itself on payments up to {limit} and asks you about the rest. You can undo
-            anything it does.
+            Claude handles {state.dataset.trial} new failed payments. It acts by itself on payments up to {limit} and asks you before
+            it charges or emails anyone about a larger one. You can undo anything it does.
           </p>
         </header>
         {start.gapOpen && (
@@ -92,7 +92,7 @@ export function TrialView() {
   const demote = session.demotion();
   const cards = [
     { n: alone.length, title: "Claude handled alone", text: "Each one is listed below, and you can undo it." },
-    { n: waiting.length + approved + declined, title: "Claude asked you first", text: `Payments over ${limit}${demote?.reason.kind === "hard_rule" ? ", and everything after it was stopped" : ""}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
+    { n: waiting.length + approved + declined, title: "Claude asked you first", text: `Payments over ${limit}${demote?.reason.kind === "hard_rule" ? ", and everything after the choice that was blocked" : ""}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
     { n: person.length, title: "For you to decide", text: "Your team handles these the way it does now." },
   ].filter((c) => c.n > 0);
 
@@ -104,7 +104,7 @@ export function TrialView() {
           {errors === 0
             ? "Every choice it made, including which ones to pass to you, was the one your team would have made."
             : `${errors} of its ${trial.entries.length} choices differed from what your team would have done.`}{" "}
-          {demote ? demote.reason.kind === "hard_rule" ? "It tried to break one of your hard rules and was stopped, so it's back to asking you every time." : "That's more than the test predicted, so Claude is back to asking you every time." : ""}
+          {demote ? demote.reason.kind === "hard_rule" ? "It tried something it's never allowed to do. That was blocked, and Claude is back to asking you every time." : "That's more than the test predicted, so Claude is back to asking you every time." : ""}
         </p>
       </header>
 

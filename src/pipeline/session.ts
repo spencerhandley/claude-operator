@@ -326,7 +326,7 @@ export class Session {
     this.#set({ area: { ...this.#state.area, bar } });
   }
 
-  /** The owner's limit on actions that run without approval. */
+  /** The owner's limit on actions that run without approval. Fixed with the pass mark. */
   setAmountLimit(amountLimitUsd: number): void {
     if (this.testOpened()) return;
     this.#set({ area: { ...this.#state.area, amountLimitUsd } });

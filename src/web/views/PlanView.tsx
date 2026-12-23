@@ -32,7 +32,7 @@ export function PlanView() {
             <select id="plan-limit" value={underway ? state.area.amountLimitUsd : setup.amountLimitUsd} disabled={underway} onChange={(e) => dispatch({ type: "set_limit", usd: Number(e.target.value) })}>
               {LIMITS.map((v) => <option key={v} value={v}>${v.toLocaleString("en-US")}</option>)}
             </select>
-            <span className="hint">It asks you first about anything larger.</span>
+            <span className="hint">It asks you first about anything larger. If a charge is in dispute, it stops collecting at any amount.</span>
           </div>
           <div className="field">
             <label htmlFor="plan-bar">To pass the test, it must match your team on</label>
@@ -42,7 +42,11 @@ export function PlanView() {
             <span className="hint">We suggest 85%. Claude has to score a little above it to pass. If it falls short, it keeps asking you every time.</span>
           </div>
         </div>
-        <p style={{ marginTop: 16 }}><strong>Claude can never do these:</strong> {OFF_LIMITS.map((o) => o.charAt(0).toLowerCase() + o.slice(1)).join(", ")}.</p>
+        <p style={{ marginTop: 16 }}>
+          {state.trial ? "Starting the trial week let Claude" : "So far Claude can only look at your tools. Starting the trial week lets it"} retry cards, email customers and pause collection on failed
+          payments, within these limits.
+        </p>
+        <p style={{ marginTop: 8 }}><strong>Claude can never do these:</strong> {OFF_LIMITS.map((o) => o.charAt(0).toLowerCase() + o.slice(1)).join(", ")}.</p>
       </section>
 
       <section>
