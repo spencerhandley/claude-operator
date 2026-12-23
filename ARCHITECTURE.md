@@ -58,7 +58,7 @@ Customer notes are wrapped in `<customer_note untrusted="true">` with their cont
 
 A drafted rule must cite at least three cases, all from training (`src/core/evidence.ts`). A rule that fails carries a warning on the review page.
 
-Decisions run in batches of 25 because one case per call would cost about 25 times the input for the same answers. To keep batch position from hiding errors, each try shuffles the cases with its own seed (`try 3` gets a different order from `try 4`).
+Decisions run in batches of 25 because every call repeats the instructions and rules: in the recording, one case per call would send roughly 12 times the input tokens. Whether single-case calls would answer differently is untested. A case left out of a reply, or a reply that is declined, cut off or malformed, counts as wrong. To keep batch position from hiding errors, each try shuffles the cases with its own seed (`try 3` gets a different order from `try 4`).
 
 ## Model clients
 
@@ -78,10 +78,10 @@ Every response goes through `CostLedger`, which records tokens, latency and whet
 `src/core/ladder.ts` holds the policy; `src/core/stats.ts` holds the math.
 
 - pass^k is estimated without bias from n tries per case as C(c, k) / C(n, k), where c is the number right. With n = k it is the share right every time.
-- The owner's bar applies to the Wilson 95% lower bound on pass^k. 48 of 50 is 96%, but its lower bound is about 0.87.
+- The owner's bar applies to the Wilson 95% lower bound on pass^k. It covers the luck of which cases were drawn, and it assumes future cases look like the sealed ones. 48 of 50 is 96%, but its lower bound is about 0.87.
 - k is set by what a mistake costs: 8 when one click undoes it, 16 when it reaches a customer or moves money, 32 when it changes code or data. Failed payments are the middle tier.
 - Asking counts as right only on cases a person decided, so an agent that asks about everything gets no credit for the rest.
-- The trial has to stay inside what pass^1 predicts: the most errors allowed is the exact binomial 95% upper limit at the predicted error rate, over a sample sized in advance to catch a doubled rate (one-sided 95%, 80% power). Then the owner says yes. Crossing the limit, or any hard-rule break, steps the area back down.
+- The trial has to stay inside what pass^1 predicts: the most errors allowed is the exact binomial 95% upper limit at the predicted error rate, over a sample sized in advance to catch a doubled rate (one-sided 95%, 80% power). At the recorded error rate that sample is 677 decisions, so the 36-case trial week can only catch a large jump. The errors are counted once, at the end of the week; a deployment that checked every week would need a stricter limit to keep false alarms at 5%. Then the owner says yes. Crossing the limit steps the area back down, and a hard-rule break does it from the next case on.
 
 The slider under Inspect is a what-if: it shows what another bar would have decided, from stored results. It changes nothing and never reopens the vault.
 

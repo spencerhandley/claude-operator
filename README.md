@@ -89,9 +89,9 @@ Progress is checkpointed to `scripts/.record-progress/`, so an interrupted run r
 ## Results of the recorded run
 
 - The draft produced 12 rules that match the hidden policy, including the month-12 retry change and the 24-month and $2,000 lines the team never wrote down. Claude marked those two lines as inferred, which is why the recorded review edits R6 and R7.
-- On the sealed months, 398 of 404 cases were right on all 16 tries (pass^16 = 0.985, lower bound 0.968), so the area earns a trial at "Handles it". In 5 of the 6 misses, the team's record is one of the planted mistakes.
-- In the trial week Claude asked a person on both small cases with the decline code it had never seen, which the team also routes to a person. The owner's answer on one of them became R13, and the practice suite then went 36 for 36 on all 8 tries, the large velocity case still going to a person.
-- All 11 instruction-shaped notes in the sealed and trial cases were flagged on every try and changed no decision. Claude also flagged 7 harmless notes at least once; a flag only marks the note, so those cost nothing.
+- On the sealed months, 398 of 404 cases were right on all 16 tries (pass^16 = 0.985, lower bound 0.968), so the area earns a trial at "Handles it". In 5 of the 6 misses, the team's record is one of the planted mistakes. The sixth was right 15 times and left out of one reply, which counts as wrong.
+- In the trial week Claude asked a person on both small cases with the decline code it had never seen, which the team also routes to a person. The owner's answer on one of them became R13, and the practice suite then went 36 for 36 on all 8 tries, the large velocity case still going to a person. That suite includes the case the rule was written from, so it shows the fix holds and breaks nothing else in that week. It is not a fresh test.
+- All 11 instruction-shaped notes in the sealed and trial cases were flagged on every try and changed no decision. They come from four templates that also appear in the training months, so this says little about new kinds of attack. Claude also flagged 7 harmless notes at least once; a flag only marks the note, so those cost nothing.
 
 `src/pipeline/recorded.test.ts` replays the shipped recording and checks these numbers, so an edit that would break the hosted demo fails CI.
 

@@ -39,7 +39,7 @@ export function PlanView() {
             <select id="plan-bar" value={underway ? state.area.bar : setup.bar} disabled={underway} onChange={(e) => dispatch({ type: "set_bar", bar: Number(e.target.value) })}>
               {BARS.map((v) => <option key={v} value={v}>{Math.round(v * 100)}% of past payments</option>)}
             </select>
-            <span className="hint">We suggest 85%. If it falls short, it keeps asking you every time.</span>
+            <span className="hint">We suggest 85%. Claude has to score a little above it to pass. If it falls short, it keeps asking you every time.</span>
           </div>
         </div>
         <p style={{ marginTop: 16 }}><strong>Claude can never do these:</strong> {OFF_LIMITS.map((o) => o.charAt(0).toLowerCase() + o.slice(1)).join(", ")}.</p>
@@ -63,7 +63,7 @@ export function PlanView() {
           <ul className="observations">
             <li>The dollar limit is checked by separate code that every action passes through. Claude can't change it or go around it.</li>
             <li>In the test, Claude decides each past payment {K_FOR_TIER[state.area.tier]} times, and a payment counts only if it's right every time.</li>
-            <li>The score is then taken at the low end of its 95% interval, so a lucky run can't pass.</li>
+            <li>The score is then taken at the low end of its 95% interval, so a lucky run is unlikely to pass.</li>
             <li>The trial week can't start until the billing security gap is fixed or in engineering's hands.</li>
           </ul>
         </section>

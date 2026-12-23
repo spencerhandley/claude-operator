@@ -128,8 +128,8 @@ function Results() {
         <ul className="observations">
           {misses.length > 0 && (
             <li>
-              {earns ? `Expect about ${Math.max(1, Math.round(misses.length / TEST_MONTHS))} choices a month that differ from what your team would do. ` : ""}
-              There were {misses.length} in the {TEST_MONTHS} months we tested
+              {earns ? `Expect about ${Math.max(1, Math.round(((1 - stats.pass1) * stats.cases) / TEST_MONTHS))} choices a month that differ from what your team would do. ` : ""}
+              In the {TEST_MONTHS} months we tested, {misses.length} differed at least once in {p.triesPerCase} tries
               {noisy > 0 ? `, and in ${noisy} of them your team had gone against its own rules.` : "."}
             </li>
           )}

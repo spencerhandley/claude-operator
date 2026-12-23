@@ -44,8 +44,8 @@ export function WeekSevenView() {
             {alone} by myself and checked with you on the {WEEK_SEVEN.handled - alone} over {limit}. You changed {WEEK_SEVEN.corrections} of my decisions.
           </p>
           <p>
-            More of my payments are getting paid than the ones still done the old way. It's too early to say that's because of me. If the difference
-            holds, we'll know in about {h.weeksToGo} weeks.
+            More of my payments are getting paid than the ones still done the old way. It's too early to say that's because of me. If the gap
+            stays this wide, about {h.weeksToGo} more weeks could be enough to tell.
           </p>
           <p>{priya} should have some time back by now. Annual-invoice errors could be a good place to spend it. I have two questions for you.</p>
         </Message>
@@ -133,9 +133,9 @@ export function WeekSevenView() {
           <div className="section-head"><h2>Is Claude still doing as well as in the test?</h2></div>
           {stats && check && (
             <p>
-              In the test, Claude was right on all {stats.k} tries for {stats.allRight} of {stats.cases} past payments it had never seen. That predicts at
-              most {check.maxErrorsInside} mistakes in {check.decisions} live decisions, and {dana} has changed {check.errors}.{" "}
-              {check.inside ? `The trial continues until ${check.sampleNeeded.toLocaleString("en-US")} decisions, enough to notice if mistakes had doubled.` : "That's over the limit, so Claude goes back to asking every time."}
+              In the test, {pct(stats.pass1)} of Claude's single answers matched your team. At that rate, {check.maxErrorsInside} or fewer mistakes
+              in {check.decisions} live decisions would be normal, and {dana} has changed {check.errors}.{" "}
+              {check.inside ? `The trial continues until ${check.sampleNeeded.toLocaleString("en-US")} decisions, enough for an 80% chance of noticing if mistakes had doubled.` : "That's over the limit, so Claude goes back to asking every time."}
             </p>
           )}
         </section>
