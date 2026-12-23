@@ -30,6 +30,8 @@ export function RulesView() {
       return r?.verdict === "pending" && recordedPlainRule(r.rule) !== null;
     });
   const askedTitles = listOf(state.reviews.filter((r) => asked.includes(r.rule.id)).map((r) => `“${plainRule(r.rule).title}”`));
+  // What was tested is what runs, so the rules stop changing when the test starts.
+  const locked = state.vault[0]?.retired ?? false;
   const [reopen, setReopen] = useState(0);
   const answer = () => {
     for (const [id, r] of Object.entries(script?.review ?? {})) session.review(id, r.verdict, r.note, r.edit);
@@ -46,7 +48,9 @@ export function RulesView() {
       <header className="page-head">
         <h1>{original ? "Here's how Claude thinks you handle failed payments" : "What has Claude learned?"}</h1>
         <p>
-          {original
+          {locked
+            ? "You approved these rules, and they're the ones Claude was tested on."
+            : original
             ? "Claude worked these rules out from what your team did. Change anything that's wrong. It will only follow the rules you approve."
             : `Claude will read all ${int(state.dataset.training)} past payments and write down the rules your team seems to follow, in plain words. Then you check them.`}
         </p>
@@ -78,7 +82,7 @@ export function RulesView() {
           <section>
             <ol className="rules">
               {state.reviews.map((r) => (
-                <RuleRow key={r.rule.id} reviewed={r} evidence={state.draft?.evidence[r.rule.id]} openEdit={question && asked.includes(r.rule.id) ? reopen : 0} />
+                <RuleRow key={r.rule.id} reviewed={r} evidence={state.draft?.evidence[r.rule.id]} openEdit={question && asked.includes(r.rule.id) ? reopen : 0} locked={locked} />
               ))}
             </ol>
           </section>
@@ -98,7 +102,7 @@ export function RulesView() {
             <button className="btn" onClick={() => { session.keepRemaining(); go("promotion"); }} disabled={question}>
               {pending > 0 ? "These rules look right" : "Continue to the test"}
             </button>
-            <span className="small muted">{question ? "Answer Claude's question first." : pending > 0 ? "Next, we test Claude on them." : ""}</span>
+            <span className="small muted">{locked ? "These rules are fixed, because the test has already started. Reset the demo to change them." : question ? "Answer Claude's question first." : pending > 0 ? "Next, we test Claude on them." : ""}</span>
           </section>
 
           <Inspect label="Inspect how Claude wrote these">
@@ -126,7 +130,7 @@ export function RulesView() {
 
 const VERDICT_TAG: Record<ReviewedRule["verdict"], string | null> = { pending: null, kept: "Approved", edited: "Approved with your answer", struck: "Removed" };
 
-function RuleRow({ reviewed, evidence, openEdit }: { reviewed: ReviewedRule; evidence: RuleEvidence | undefined; openEdit: number }) {
+function RuleRow({ reviewed, evidence, openEdit, locked }: { reviewed: ReviewedRule; evidence: RuleEvidence | undefined; openEdit: number; locked: boolean }) {
   const { session } = useDemo();
   const { rule, verdict, note } = reviewed;
   const plain = plainRule(rule);
@@ -160,7 +164,7 @@ function RuleRow({ reviewed, evidence, openEdit }: { reviewed: ReviewedRule; evi
         </div>
         {!clean && <p className="small" style={{ color: "var(--wait)" }}>Claude couldn't back this one up with enough past payments. Check it closely.</p>}
         {VERDICT_TAG[verdict] && <span className={`tag ${verdict === "struck" ? "undone" : "executed"}`}>{VERDICT_TAG[verdict]}</span>}
-        {editing && (
+        {editing && !locked && (
           <div className="edit-form">
             <label className="small muted" htmlFor={`${rule.id}-when`}>When should this happen? This is Claude's exact wording.</label>
             <textarea id={`${rule.id}-when`} rows={2} value={when} onChange={(e) => setWhen(e.target.value)} />
@@ -206,7 +210,7 @@ function RuleRow({ reviewed, evidence, openEdit }: { reviewed: ReviewedRule; evi
       </div>
       <div className="actions" role="group" aria-label={plain.title}>
         <button className="btn quiet small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Details"}</button>
-        {verdict === "struck" ? (
+        {locked ? null : verdict === "struck" ? (
           <button className="btn quiet small" onClick={() => session.review(rule.id, "pending")}>Put back</button>
         ) : (
           <button className="btn quiet small" onClick={startEdit} disabled={editing}>Change</button>

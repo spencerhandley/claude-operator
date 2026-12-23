@@ -110,7 +110,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   }, [view, open]);
 
   // The owner's limits are what the test and the gateway enforce.
-  const underway = state.promotion !== null || state.trial !== null;
+  const underway = state.vault[0]?.retired ?? false;
   useEffect(() => {
     if (!progress.limitsSet || underway) return;
     session.setBar(setup.bar);

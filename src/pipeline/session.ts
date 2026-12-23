@@ -1,4 +1,4 @@
-import { decidePromotion, liveCheck, demotion, promotionStats, type AreaPolicy, type LiveCheck, type PromotionOutcome } from "../core/ladder";
+import { decidePromotion, liveCheck, demotion, promotionStats, type AreaPolicy, type Demotion, type LiveCheck, type PromotionOutcome } from "../core/ladder";
 import { gradeCase, isCorrect, type CaseResult } from "../core/grading";
 import { checkEvidence, ruleSetKey, type RuleEvidence } from "../core/evidence";
 import type { ActionCode, HouseRule, Label, LabeledCase, PaymentCase, ReviewedRule, RuleVerdict } from "../core/types";
@@ -75,7 +75,7 @@ export interface SessionState {
   draft: { original: HouseRule[]; observations: string[]; evidence: Record<string, RuleEvidence> } | null;
   reviews: ReviewedRule[];
   promotion: { results: CaseResult[]; triesPerCase: number; ruleSetKey: string } | null;
-  trial: { entries: GatewayEntry[]; undone: number[]; decided: number } | null;
+  trial: { entries: GatewayEntry[]; undone: number[]; decided: number; /** Set when the area lost its step during the trial. */ steppedBack: Demotion | null } | null;
   corrections: TrialCorrection[];
   proposed: ProposedRule[];
   practice: { results: CaseResult[]; tries: number; cases: PaymentCase[] } | null;
@@ -246,8 +246,21 @@ export class Session {
     return (this.#state.trial?.entries ?? []).flatMap((e) => (e.routing.kind === "blocked" && e.routing.hardRule ? [`${e.caseId}: ${e.routing.why}`] : []));
   }
 
-  demotion() {
-    return demotion(this.#state.area, this.liveCheck(), this.hardRuleBreaks());
+  /** Why the area was stepped back during the trial, or null if it wasn't. */
+  demotion(): Demotion | null {
+    return this.#state.trial?.steppedBack ?? null;
+  }
+
+  /** Lower the area's step if the trial calls for it. The gateway reads the step on every decision, so the next one is held. */
+  #stepBackIfNeeded(): void {
+    const trial = this.#state.trial;
+    const steppedBack = demotion(this.#state.area, this.liveCheck(), this.hardRuleBreaks());
+    if (trial && steppedBack) this.#set({ area: { ...this.#state.area, step: steppedBack.to }, trial: { ...trial, steppedBack } });
+  }
+
+  /** The rules, bar and dollar limit are fixed once the sealed months are opened, so what was tested is what runs. */
+  #testOpened(): boolean {
+    return !this.#vault.isFresh(SEALED_SLICE);
   }
 
   plannedCalls(): { draft: number; promotion: number; trial: number } {
@@ -276,6 +289,7 @@ export class Session {
   }
 
   review(ruleId: string, verdict: RuleVerdict, note?: string, edit?: Partial<Pick<HouseRule, "when" | "then" | "title">>): void {
+    if (this.#testOpened()) return;
     this.#set({
       reviews: this.#state.reviews.map((r) =>
         r.rule.id === ruleId ? { rule: { ...r.rule, ...edit }, verdict, ...(note !== undefined ? { note } : {}) } : r,
@@ -289,6 +303,7 @@ export class Session {
 
   /** Apply a recorded review, so a replayed run matches the recording. */
   applyRecordedReview(script: RecordedScript, original: readonly HouseRule[]): void {
+    if (this.#testOpened()) return;
     this.#set({
       reviews: original.map((rule) => {
         const r = script.review[rule.id];
@@ -298,14 +313,15 @@ export class Session {
     });
   }
 
-  /** The owner's pass mark. Fixed once the test has run, so nobody can lower it to fit the result. */
+  /** The owner's pass mark. Fixed once the test starts, so nobody can lower it to fit the result. */
   setBar(bar: number): void {
-    if (this.#state.promotion) return;
+    if (this.#testOpened()) return;
     this.#set({ area: { ...this.#state.area, bar } });
   }
 
-  /** The owner's limit on actions that run without approval. */
+  /** The owner's limit on actions that run without approval. Fixed with the pass mark. */
   setAmountLimit(amountLimitUsd: number): void {
+    if (this.#testOpened()) return;
     this.#set({ area: { ...this.#state.area, amountLimitUsd } });
   }
 
@@ -333,7 +349,7 @@ export class Session {
   /** Run the trial week at the step the promotion test earned. */
   async startTrial(): Promise<void> {
     const outcome = this.promotionOutcome();
-    if (!outcome || outcome.kind !== "earns_trial") {
+    if (!outcome || outcome.kind !== "earns_trial" || this.demotion()) {
       this.#set({ error: "The area has not earned a trial." });
       return;
     }
@@ -342,7 +358,7 @@ export class Session {
     const batches = chunk(cases, TRIAL_BATCH);
     this.#billing = new FakeBilling();
     this.#gateway = new PolicyGateway(() => this.#state.area, this.#billing);
-    this.#set({ area: { ...this.#state.area, step: outcome.to }, trial: { entries: [], undone: [], decided: 0 }, corrections: [], proposed: [], practice: null });
+    this.#set({ area: { ...this.#state.area, step: outcome.to }, trial: { entries: [], undone: [], decided: 0, steppedBack: null }, corrections: [], proposed: [], practice: null });
     await this.#run("Trial week: deciding new cases", batches.length, async (progress) => {
       let done = 0;
       const decided = await mapPool(batches, 3, async (batch) => {
@@ -353,14 +369,21 @@ export class Session {
       // Submit in arrival order, the way cases would reach the gateway.
       for (const d of decided.flat()) {
         const c = this.#cases.get(d.caseId);
-        if (c) this.#gateway.submit(c, d);
+        if (!c) continue;
+        const { routing } = this.#gateway.submit(c, d);
+        // A broken hard rule counts at once, before the next case is routed.
+        if (routing.kind === "blocked" && routing.hardRule) {
+          this.#syncTrial();
+          this.#stepBackIfNeeded();
+        }
       }
       this.#syncTrial();
+      this.#stepBackIfNeeded();
     });
   }
 
   #syncTrial(patch: Partial<NonNullable<SessionState["trial"]>> = {}): void {
-    const t = this.#state.trial ?? { entries: [], undone: [], decided: 0 };
+    const t = this.#state.trial ?? { entries: [], undone: [], decided: 0, steppedBack: null };
     const entries = this.#gateway.log().map((e) => ({ ...e }));
     this.#set({ trial: { ...t, ...patch, entries, decided: entries.length } });
   }
