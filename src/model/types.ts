@@ -48,7 +48,7 @@ export interface ModelResponse {
 
 export interface ModelClient {
   readonly kind: "anthropic" | "replay" | "claude-code" | "spy";
-  call(request: ModelRequest, signal?: AbortSignal): Promise<ModelResponse>;
+  call(request: ModelRequest): Promise<ModelResponse>;
 }
 
 export class ReplayMissError extends Error {

@@ -52,7 +52,6 @@ export async function runRepeated(
       opts.onProgress?.(++done, jobs.length);
       return { t, decisions };
     },
-    deps.signal,
   );
 
   const byCase = new Map<string, Decision[]>(cases.map((c) => [c.id, new Array<Decision>(opts.tries)]));
