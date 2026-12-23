@@ -1,4 +1,4 @@
-import { decidePromotion, liveCheck, demotion, promotionStats, type AreaPolicy, type LiveCheck, type PromotionOutcome } from "../core/ladder";
+import { K_FOR_TIER, decidePromotion, liveCheck, demotion, promotionStats, type AreaPolicy, type LiveCheck, type PromotionOutcome } from "../core/ladder";
 import { gradeCase, isCorrect, type CaseResult } from "../core/grading";
 import { checkEvidence, ruleSetKey, type RuleEvidence } from "../core/evidence";
 import type { ActionCode, HouseRule, Label, LabeledCase, PaymentCase, ReviewedRule, RuleVerdict } from "../core/types";
@@ -75,7 +75,7 @@ export interface SessionState {
   draft: { original: HouseRule[]; observations: string[]; evidence: Record<string, RuleEvidence> } | null;
   reviews: ReviewedRule[];
   promotion: { results: CaseResult[]; triesPerCase: number; ruleSetKey: string } | null;
-  trial: { entries: GatewayEntry[]; undone: number[]; decided: number } | null;
+  trial: { entries: GatewayEntry[]; undone: number[] } | null;
   corrections: TrialCorrection[];
   proposed: ProposedRule[];
   practice: { results: CaseResult[]; tries: number; cases: PaymentCase[] } | null;
@@ -208,6 +208,14 @@ export class Session {
     return this.#state.reviews.filter((r) => r.verdict !== "struck").map((r) => r.rule);
   }
 
+  /**
+   * True once the sealed months have been opened. From then on the rules, the
+   * pass mark and the limit are fixed, so the trial runs on what was tested.
+   */
+  testOpened(): boolean {
+    return this.#state.vault.some((v) => v.slice === SEALED_SLICE && v.retired);
+  }
+
   ruleSetKey(): string {
     return ruleSetKey(this.effectiveRules());
   }
@@ -250,11 +258,11 @@ export class Session {
     return demotion(this.#state.area, this.liveCheck(), this.hardRuleBreaks());
   }
 
-  plannedCalls(): { draft: number; promotion: number; trial: number } {
+  plannedCalls(): { promotion: number; trial: number; practice: number } {
     return {
-      draft: 1,
-      promotion: plannedCalls(this.#state.dataset.sealed, 16),
+      promotion: plannedCalls(this.#state.dataset.sealed, K_FOR_TIER[this.#state.area.tier]),
       trial: Math.ceil(this.#state.dataset.trial / TRIAL_BATCH),
+      practice: plannedCalls(this.#state.dataset.trial, PRACTICE_TRIES),
     };
   }
 
@@ -276,6 +284,7 @@ export class Session {
   }
 
   review(ruleId: string, verdict: RuleVerdict, note?: string, edit?: Partial<Pick<HouseRule, "when" | "then" | "title">>): void {
+    if (this.testOpened()) return;
     this.#set({
       reviews: this.#state.reviews.map((r) =>
         r.rule.id === ruleId ? { rule: { ...r.rule, ...edit }, verdict, ...(note !== undefined ? { note } : {}) } : r,
@@ -284,11 +293,13 @@ export class Session {
   }
 
   keepRemaining(): void {
+    if (this.testOpened()) return;
     this.#set({ reviews: this.#state.reviews.map((r) => (r.verdict === "pending" ? { ...r, verdict: "kept" } : r)) });
   }
 
   /** Apply a recorded review, so a replayed run matches the recording. */
   applyRecordedReview(script: RecordedScript, original: readonly HouseRule[]): void {
+    if (this.testOpened()) return;
     this.#set({
       reviews: original.map((rule) => {
         const r = script.review[rule.id];
@@ -298,18 +309,19 @@ export class Session {
     });
   }
 
-  /** The owner's pass mark. Fixed once the test has run, so nobody can lower it to fit the result. */
+  /** The owner's pass mark. Fixed once the test has opened, so nobody can lower it to fit the result. */
   setBar(bar: number): void {
-    if (this.#state.promotion) return;
+    if (this.testOpened()) return;
     this.#set({ area: { ...this.#state.area, bar } });
   }
 
   /** The owner's limit on actions that run without approval. */
   setAmountLimit(amountLimitUsd: number): void {
+    if (this.testOpened()) return;
     this.#set({ area: { ...this.#state.area, amountLimitUsd } });
   }
 
-  async promotionTest(tries = 16): Promise<void> {
+  async promotionTest(tries = K_FOR_TIER[this.#state.area.tier]): Promise<void> {
     const rules = this.effectiveRules();
     if (this.#state.reviews.some((r) => r.verdict === "pending")) {
       this.#set({ error: "Review every drafted rule before the promotion test." });
@@ -340,16 +352,18 @@ export class Session {
     const rules = this.effectiveRules();
     const cases = this.#data.trial.map((lc) => lc.case);
     const batches = chunk(cases, TRIAL_BATCH);
-    this.#billing = new FakeBilling();
-    this.#gateway = new PolicyGateway(() => this.#state.area, this.#billing);
-    this.#set({ area: { ...this.#state.area, step: outcome.to }, trial: { entries: [], undone: [], decided: 0 }, corrections: [], proposed: [], practice: null });
+    const deps = this.#deps();
     await this.#run("Trial week: deciding new cases", batches.length, async (progress) => {
       let done = 0;
       const decided = await mapPool(batches, 3, async (batch) => {
-        const ds = await decideBatch(batch, rules, "trial", 0, this.#deps());
+        const ds = await decideBatch(batch, rules, "trial", 0, deps);
         progress(++done, batches.length);
         return ds;
       });
+      // Claude moves up only once every answer is in, so a failed run leaves nothing behind and can be tried again.
+      this.#billing = new FakeBilling();
+      this.#gateway = new PolicyGateway(() => this.#state.area, this.#billing);
+      this.#set({ area: { ...this.#state.area, step: outcome.to }, corrections: [], proposed: [], practice: null });
       // Submit in arrival order, the way cases would reach the gateway.
       for (const d of decided.flat()) {
         const c = this.#cases.get(d.caseId);
@@ -360,9 +374,9 @@ export class Session {
   }
 
   #syncTrial(patch: Partial<NonNullable<SessionState["trial"]>> = {}): void {
-    const t = this.#state.trial ?? { entries: [], undone: [], decided: 0 };
+    const t = this.#state.trial ?? { entries: [], undone: [] };
     const entries = this.#gateway.log().map((e) => ({ ...e }));
-    this.#set({ trial: { ...t, ...patch, entries, decided: entries.length } });
+    this.#set({ trial: { ...t, ...patch, entries } });
   }
 
   approve(seq: number): void {
@@ -382,24 +396,29 @@ export class Session {
    * model) and a practice case (the case with the owner's answer). Neither
    * touches the sealed slice. Claude's own choice is taken back: undone if it
    * ran, dropped if it was waiting. The owner deals with this one payment; the
-   * rule covers the next one.
+   * rule covers the next one. The correction is saved with its rule, so if the
+   * model call fails the owner can send the same answer again.
    */
   async change(seq: number, corrected: ActionCode, reason: string): Promise<void> {
     const entry = this.#gateway.log().find((x) => x.seq === seq);
     const c = entry ? this.#cases.get(entry.caseId) : undefined;
-    if (!entry || !c) return;
+    if (!entry || !c || this.#state.busy) return;
     if (entry.routing.kind === "executed" && !this.#state.trial?.undone.includes(seq)) this.undo(seq);
     if (entry.routing.kind === "awaiting_approval") {
       this.#gateway.decline(seq);
       this.#syncTrial();
     }
     const correction: TrialCorrection = { seq, caseId: c.id, chosen: entry.decision.action, corrected, reason };
-    this.#set({ corrections: [...this.#state.corrections, correction] });
     const rules = [...this.effectiveRules(), ...this.#state.proposed.map((p) => p.rule)];
     await this.#run("Turning the correction into a rule", 1, async (progress) => {
       const reply = await codifyCorrection({ case: c, chosen: entry.decision.action ?? "no decision", corrected, reason }, rules, this.#deps());
       progress(1, 1);
-      this.#set({ proposed: [...this.#state.proposed, { rule: reply.rule, replacesRuleId: reply.replacesRuleId, summary: reply.summary, fromCaseId: c.id }] });
+      this.#set({
+        corrections: [...this.#state.corrections, correction],
+        proposed: [...this.#state.proposed, { rule: reply.rule, replacesRuleId: reply.replacesRuleId, summary: reply.summary, fromCaseId: c.id }],
+        // An earlier practice run didn't include this rule.
+        practice: null,
+      });
     });
   }
 
