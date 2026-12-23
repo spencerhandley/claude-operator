@@ -47,7 +47,7 @@ const GROUPS: { name: string; simulated: boolean; views: NavItem[] }[] = [
     views: [
       { id: "history", title: "History", sub: "18 months of failed payments" },
       { id: "rules", title: "House rules", sub: "Claude drafts, the owner reviews" },
-      { id: "promotion", title: "Promotion test", sub: "Sealed months, 16 tries each" },
+      { id: "promotion", title: "Promotion test", sub: "What to expect from Claude" },
       { id: "trial", title: "Trial week", sub: "New cases through the gateway" },
     ],
   },

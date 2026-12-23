@@ -39,7 +39,7 @@ Prove it (real model runs)
 
 6. History. Months 1 to 15 are training. Months 16 to 18 (404 cases) sit in a sealed vault.
 7. House rules. Claude reads the 1,701 training cases in one call and drafts the rules the team was following, each citing at least three training cases. The owner keeps, edits or strikes each one.
-8. Promotion test. The vault opens once. Claude decides every sealed case 16 times with the reviewed rules. The page shows pass^1, pass^16, the Wilson lower bound on pass^16 against the owner's bar, and the pass^k curve next to pass@k. The slice then retires.
+8. Promotion test. The vault opens once. Claude decides every sealed case 16 times with the reviewed rules. The page tells the owner in plain words what a typical month would look like and what happens when Claude gets one wrong. An inspect button opens the evidence: pass^1, pass^16, the Wilson lower bound on pass^16 against the owner's bar, and the pass^k curve next to pass@k. The slice then retires.
 9. Trial week. 36 new cases go through the gateway. Inside the limits, actions run; above the amount limit they wait for approval; disputes and enterprise accounts hit hard rules. "I'd change it" with a reason becomes a proposed rule, and the practice suite reruns without touching the sealed months.
 
 Run (simulated)

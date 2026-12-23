@@ -191,8 +191,16 @@ section + section { margin-top: 40px; }
 .verdict-banner { border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 6px; }
 .verdict-banner.earns { background: var(--ok-soft); }
 .verdict-banner.stays { background: var(--wait-soft); }
-.verdict-banner h2 { font-size: 24px; }
+.verdict-banner h3 { font-size: 24px; }
 .verdict-banner ul { margin: 4px 0 0; padding-left: 18px; }
+.expect { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.expect li { background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-m); padding: 18px 20px; display: flex; flex-direction: column; }
+.expect .n { font-family: var(--serif); font-size: 40px; line-height: 1.1; margin-bottom: 8px; }
+.expect p { margin-top: 4px; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
+.inspect-toggle { border-top: 1px solid var(--rule); padding-top: 24px; }
+.inspect:not([hidden]) { margin-top: 28px; }
+h2 + .observations { margin-top: 10px; }
+.inspect .method { max-width: 68ch; margin-top: 8px; color: var(--ink-2); text-wrap: pretty; }
 .bar-control { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
 .bar-control input[type="range"] { width: 240px; accent-color: var(--ink); }
 
