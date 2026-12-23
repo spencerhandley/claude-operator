@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { CONNECTORS, connectorName, HOURS_PER_PERSON, LANE_LABELS, LANES, SECURITY_FINDINGS, TEAMS, type Lane, type Team } from "../../onboarding/company";
 import { useDemo } from "../context";
-import { auditDone, connectedSet } from "../setup";
+import { connectedSet } from "../setup";
 import { int } from "../format";
 import { Inspect } from "../Inspect";
-import { Gate } from "./Gate";
 
 const LANE_PLAIN: Record<Lane, string> = {
   own: "Routine work with clear rules, such as failed payments.",
@@ -14,10 +13,9 @@ const LANE_PLAIN: Record<Lane, string> = {
 };
 
 export function CompanyView() {
-  const { setup, go } = useDemo();
+  const { setup, dispatch, go } = useDemo();
   const [open, setOpen] = useState<string | null>("finance");
   const connected = connectedSet(setup);
-  if (!auditDone(setup)) return <Gate title="Where the time goes" need="Claude fills in this page after it looks around." to="audit" action="Let Claude look around" />;
 
   const readTeams = TEAMS.filter((t) => connected.has(t.source));
   const total = readTeams.reduce((s, t) => s + t.people * HOURS_PER_PERSON, 0);
@@ -32,8 +30,8 @@ export function CompanyView() {
       <header className="page-head">
         <h1>Claude could take on about {int(lane("own"))} hours of work a week</h1>
         <p>
-          Your {readTeams.length === TEAMS.length ? "teams work" : `${readTeams.length} connected teams work`} about {int(total)} hours a week. This is Claude's estimate of who could do what. You decide what it
-          gets to do, and it starts with one small job.
+          That's out of about {int(total)} hours your {readTeams.length === TEAMS.length ? "teams" : `${readTeams.length} connected teams`} work. It's an
+          estimate, and nothing has been handed over. You'd start with one small job.
         </p>
       </header>
 
@@ -54,7 +52,16 @@ export function CompanyView() {
           <ul className="plain-list">
             {urgent.map((f) => <li key={f.id}><div><strong>{f.title}</strong><p>{f.detail}</p></div></li>)}
           </ul>
-          <p className="small muted" style={{ marginTop: 10 }}>Send these to whoever looks after your systems. Claude hasn't touched them.</p>
+          <div className="actions" style={{ marginTop: 14 }}>
+            {setup.gapsSent ? (
+              <span role="status">Sent to engineering. Claude hasn't touched them.</span>
+            ) : (
+              <>
+                <button className="btn quiet" onClick={() => dispatch({ type: "send_gaps" })}>Send {urgent.length === 1 ? "this" : "these"} to engineering</button>
+                {findings.length > urgent.length && <span className="small muted">{findings.length - urgent.length} less urgent {findings.length - urgent.length === 1 ? "one is" : "ones are"} in the details below.</span>}
+              </>
+            )}
+          </div>
         </section>
       )}
 

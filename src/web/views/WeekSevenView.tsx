@@ -30,7 +30,7 @@ export function WeekSevenView() {
       <header className="page-head">
         <h1>Your Monday update from Claude</h1>
         <p>
-          It's seven weeks since you signed, and Claude has been handling failed payments for {WEEK_SEVEN.weeks} of them. You get one message a week, plus one
+          It's seven weeks since you signed, and Claude has been handling failed payments for the last {WEEK_SEVEN.weeks}. You get one message a week, plus one
           whenever it needs you.
         </p>
       </header>
@@ -53,13 +53,13 @@ export function WeekSevenView() {
         <Message time="Question 1 of 2">
           <p>
             {proposed
-              ? `You gave me an answer that became a new rule: “${plainRule(proposed.rule).title}”. It came up twice more, and you said the same thing both times. Should I do that from now on?`
+              ? `In the trial week you gave me a new rule: “${plainRule(proposed.rule).title}”. It came up twice more. I checked with you both times, because the rule is newer than my last test. Should I stop asking about these?`
               : "Three cards were declined for being used too often in one day. None of your rules cover that, so I asked you each time, and you always said to try again the next day. Should I make that a rule?"}
           </p>
           {week7.velocityRule === "open" ? (
             <div className="actions">
-              <button className="btn small" onClick={() => dispatch({ type: "week7", patch: { velocityRule: "accepted" } })}>Yes, make it a rule</button>
-              <button className="btn quiet small" onClick={() => dispatch({ type: "week7", patch: { velocityRule: "waiting" } })}>Not yet</button>
+              <button className="btn quiet small" onClick={() => dispatch({ type: "week7", patch: { velocityRule: "accepted" } })}>{proposed ? "Yes, stop asking" : "Yes, make it a rule"}</button>
+              <button className="btn quiet small" onClick={() => dispatch({ type: "week7", patch: { velocityRule: "waiting" } })}>{proposed ? "Keep asking me" : "Not yet"}</button>
             </div>
           ) : (
             <Reply>{week7.velocityRule === "accepted"
@@ -75,13 +75,12 @@ export function WeekSevenView() {
           </p>
           {week7.refundRule === "open" ? (
             <div className="actions">
-              <button className="btn small" onClick={() => dispatch({ type: "week7", patch: { refundRule: "paid" } })}>Currency they paid in</button>
+              <button className="btn quiet small" onClick={() => dispatch({ type: "week7", patch: { refundRule: "paid" } })}>Currency they paid in</button>
               <button className="btn quiet small" onClick={() => dispatch({ type: "week7", patch: { refundRule: "account" } })}>Account currency</button>
             </div>
           ) : (
             <Reply>
-              Thanks. I've written it down for the team. That was the one thing holding refunds back, so I took another look at them.{" "}
-              <button className="btn quiet small" onClick={() => go("next")}>See the result</button>
+              Thanks. I've written it down for the team. That was the one thing holding refunds back, so I took another look at them. The result is in the next step.
             </Reply>
           )}
         </Message>
@@ -104,7 +103,7 @@ export function WeekSevenView() {
       <section>
         <div className="section-head"><h2>You can stop it at any time</h2></div>
         <div className="actions">
-          <button className={week7.paused ? "btn" : "btn quiet"} aria-pressed={week7.paused} onClick={() => dispatch({ type: "week7", patch: { paused: !week7.paused } })}>
+          <button className="btn quiet" aria-pressed={week7.paused} onClick={() => dispatch({ type: "week7", patch: { paused: !week7.paused } })}>
             {week7.paused ? "Resume" : "Pause everything"}
           </button>
           <span className="small muted" role="status">
@@ -131,18 +130,13 @@ export function WeekSevenView() {
         </section>
 
         <section>
-          <div className="section-head"><h2>Has it earned the step for good?</h2></div>
-          {stats && check ? (
+          <div className="section-head"><h2>Is Claude still doing as well as in the test?</h2></div>
+          {stats && check && (
             <p>
-              In your promotion test, Claude was right on all {stats.k} tries for {stats.allRight} of {stats.cases} sealed cases. That predicts at most{" "}
-              {check.maxErrorsInside} mistakes in {check.decisions} live decisions, and {dana} has changed {check.errors}.{" "}
-              {check.inside ? `The trial continues until ${check.sampleNeeded.toLocaleString("en-US")} decisions, enough to notice if mistakes had doubled.` : "That's over the limit, so the area steps back to drafts."}
+              In the test, Claude was right on all {stats.k} tries for {stats.allRight} of {stats.cases} past payments it had never seen. That predicts at
+              most {check.maxErrorsInside} mistakes in {check.decisions} live decisions, and {dana} has changed {check.errors}.{" "}
+              {check.inside ? `The trial continues until ${check.sampleNeeded.toLocaleString("en-US")} decisions, enough to notice if mistakes had doubled.` : "That's over the limit, so Claude goes back to asking every time."}
             </p>
-          ) : (
-            <div className="notice actions">
-              <span>This part compares live mistakes with your promotion test, which hasn't run yet.</span>
-              <button className="btn quiet small" onClick={() => go("promotion")}>Go to the promotion test</button>
-            </div>
           )}
         </section>
       </Inspect>

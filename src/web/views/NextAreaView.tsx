@@ -1,13 +1,11 @@
 import { REFUNDS } from "../../onboarding/company";
 import { useDemo } from "../context";
-import { auditDone, rerank } from "../setup";
+import { rerank } from "../setup";
 import { AreaTable } from "./AreaTable";
 import { Inspect } from "../Inspect";
-import { Gate } from "./Gate";
 
 export function NextAreaView() {
-  const { setup, dispatch, go } = useDemo();
-  if (!auditDone(setup)) return <Gate title="What's next" need="Claude needs to look around your company before it can suggest what's next." to={setup.connected.length > 0 ? "audit" : "connect"} action="Go back to setup" />;
+  const { setup, dispatch, go, reset } = useDemo();
   const { ranked, next } = rerank(setup);
   const settled = setup.week7.refundRule !== "open";
   const refundsNext = next?.area.id === REFUNDS;
@@ -15,7 +13,7 @@ export function NextAreaView() {
   return (
     <>
       <header className="page-head">
-        <h1>{refundsNext ? "Refunds can go next" : next ? `${next.area.name} can go next` : "Nothing else is ready yet"}</h1>
+        <h1>{refundsNext ? "Refunds can go next" : next ? `${next.area.name} can go next` : settled ? "Nothing else is ready yet" : "Refunds are almost ready"}</h1>
         <p>
           {refundsNext
             ? "You settled how to refund orders in two currencies. Your past refunds now follow one rule, so Claude can be tested on them."
@@ -45,11 +43,22 @@ export function NextAreaView() {
       <section>
         <h2>What Claude does today</h2>
         <ul className="plain-list">
-          <li><div><strong>Failed payments</strong><p>Claude handles these and asks you about the large ones.</p></div></li>
+          <li><div><strong>Failed payments</strong><p>{setup.week7.paused ? "Paused. Your team is handling these." : "Claude handles these and asks you about the large ones."}</p></div></li>
           <li><div><strong>Refunds</strong><p>{setup.refundsStarted ? "Claude is watching and learning." : "Your team handles these."}</p></div></li>
           <li><div><strong>Prices, hiring, pay and firing</strong><p>Always up to people. Claude never does these.</p></div></li>
         </ul>
       </section>
+
+      {setup.refundsStarted && (
+        <section className="guide">
+          <h2>That's the whole demo</h2>
+          <p>Refunds now go through the same steps: your limits, your house rules, a test on past work and a trial week.</p>
+          <div className="actions">
+            <button className="btn quiet" onClick={() => go("calls")}>See what the AI costs</button>
+            <button className="btn quiet" onClick={reset}>Start over</button>
+          </div>
+        </section>
+      )}
 
       <Inspect label="Inspect how the other jobs compare">
         <section>

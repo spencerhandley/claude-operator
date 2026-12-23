@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
 import { Session } from "../pipeline/session";
 import { DEFAULT_AGENT_CONFIG } from "../agent/agent";
-import { STEP_LABELS, type Step } from "../core/ladder";
+import { CLIMB, K_FOR_TIER, STEP_LABELS, type Step } from "../core/ladder";
 import { COMPANY } from "../data/fernhill";
 import type { ReplayClient } from "../model/replay";
 import type { ReplayManifest } from "../pipeline/session";
@@ -20,47 +20,10 @@ import { PlanView } from "./views/PlanView";
 import { WeekSevenView } from "./views/WeekSevenView";
 import { NextAreaView } from "./views/NextAreaView";
 import { SettingsDrawer } from "./SettingsDrawer";
-import { INITIAL_SETUP, setupReducer } from "./setup";
-
-interface NavItem {
-  id: ViewId;
-  title: string;
-  sub: string;
-}
-
-/** Simulated groups are labeled as such wherever they appear. */
-const GROUPS: { name: string; simulated: boolean; views: NavItem[] }[] = [
-  {
-    name: "Set up",
-    simulated: true,
-    views: [
-      { id: "connect", title: "Connect your tools", sub: "Claude can look, not touch" },
-      { id: "audit", title: "Look around", sub: "Claude sees how you work" },
-      { id: "company", title: "Where time goes", sub: "What Claude could take on" },
-      { id: "start", title: "Where to start", sub: "One small, safe job" },
-      { id: "plan", title: "Set your limits", sub: "You decide what it can do" },
-    ],
-  },
-  {
-    name: "Teach and test",
-    simulated: false,
-    views: [
-      { id: "history", title: "Past payments", sub: "What Claude learns from" },
-      { id: "rules", title: "House rules", sub: "Check what Claude learned" },
-      { id: "promotion", title: "Is it ready?", sub: "The test, and what to expect" },
-      { id: "trial", title: "Trial week", sub: "A first week, with limits" },
-    ],
-  },
-  {
-    name: "Up and running",
-    simulated: true,
-    views: [
-      { id: "week7", title: "Monday update", sub: "Seven weeks in" },
-      { id: "next", title: "What's next", sub: "The next job to hand over" },
-    ],
-  },
-];
-const ORDER = GROUPS.flatMap((g) => g.views.map((v) => v.id));
+import { auditDone, canAudit, INITIAL_SETUP, planSigned, setupReducer } from "./setup";
+import { GROUPS, isView, ORDER, prerequisite, stepDone, stepNumber, stepTitle, type Progress, type StepItem } from "./steps";
+import { Gate } from "./views/Gate";
+import { dollars } from "./plain";
 
 export function App() {
   const [loaded, setLoaded] = useState<{ replay: ReplayClient; manifest: ReplayManifest | null } | null>(null);
@@ -85,7 +48,9 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [generation],
   );
-  const [view, setView] = useState<ViewId>("connect");
+  const [view, setView] = useState<ViewId>(viewFromUrl);
+  const [visited, setVisited] = useState<ReadonlySet<ViewId>>(() => new Set());
+  const [menu, setMenu] = useState(false);
   const [setup, dispatch] = useReducer(setupReducer, INITIAL_SETUP);
   const [drawer, setDrawer] = useState(false);
   const state = useSyncExternalStore(session.subscribe, session.getState);
@@ -100,8 +65,19 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
     };
   }, [session, replay, settings, baseConfig]);
 
+  // Each step has its own address, so the browser's Back button goes back a step.
+  const go = useCallback((next: ViewId) => {
+    if (viewFromUrl() !== next) history.pushState(null, "", `#${next}`);
+    setView(next);
+    setMenu(false);
+  }, []);
   useEffect(() => {
-    document.querySelector("main")?.scrollTo({ top: 0 });
+    const onPop = () => setView(viewFromUrl());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [view]);
 
@@ -112,11 +88,67 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
 
   const live = settings.apiKey.length > 0;
   const outcome = session.promotionOutcome();
-  const trialStep: Step | null = outcome?.kind === "earns_trial" && !state.trial ? outcome.to : null;
-  const ctx = { session, manifest, replay, settings, live, openSettings: () => setDrawer(true), go: setView, setup, dispatch };
-  const group = GROUPS.find((g) => g.views.some((v) => v.id === view));
-  // The ladder belongs to an area, so it appears once there is one.
-  const hasArea = setup.accepted || !["connect", "audit", "company", "start"].includes(view);
+  const earned = outcome?.kind === "earns_trial";
+  const trialRun = (state.trial?.entries.length ?? 0) > 0;
+  const progress: Progress = {
+    connected: canAudit(setup),
+    audited: auditDone(setup),
+    accepted: setup.accepted,
+    signed: planSigned(setup),
+    drafted: state.draft !== null,
+    reviewed: state.reviews.length > 0 && state.reviews.every((r) => r.verdict !== "pending"),
+    tested: state.promotion !== null,
+    earned,
+    trialRun,
+    refundsSettled: setup.week7.refundRule !== "open",
+    refundsStarted: setup.refundsStarted,
+    visited,
+  };
+  const gate = prerequisite(view, progress);
+  const open = gate === null;
+  useEffect(() => {
+    if (open) setVisited((v) => (v.has(view) ? v : new Set(v).add(view)));
+  }, [view, open]);
+
+  // The signed plan is what the test and the gateway enforce.
+  const underway = state.promotion !== null || state.trial !== null;
+  useEffect(() => {
+    if (!progress.signed || underway) return;
+    session.setBar(setup.bar);
+    session.setAmountLimit(setup.amountLimitUsd);
+  }, [progress.signed, underway, session, setup.bar, setup.amountLimitUsd]);
+
+  /** Fill in every step before this one with the recorded answers. Never runs with a key, because then it would cost money. */
+  const catchUp = async (to: ViewId) => {
+    dispatch({ type: "fill", upTo: stepNumber(to) });
+    if (!underway) {
+      session.setBar(setup.bar);
+      session.setAmountLimit(setup.amountLimitUsd);
+    }
+    const at = stepNumber(to);
+    const now = session.getState;
+    if (at > stepNumber("rules") && manifest) {
+      if (!now().draft) await session.draft();
+      const draft = now().draft;
+      if (draft && !now().promotion && session.ruleSetKey() !== manifest.reviewedRuleSetKey) session.applyRecordedReview(manifest.script, draft.original);
+      session.keepRemaining();
+    }
+    if (at > stepNumber("promotion") && !now().promotion) await session.promotionTest(K_FOR_TIER[now().area.tier]);
+    if (at > stepNumber("trial") && !now().trial) await session.startTrial();
+  };
+
+  const reset = () => {
+    setGeneration((g) => g + 1);
+    dispatch({ type: "reset" });
+    setVisited(new Set());
+    go("connect");
+  };
+
+  const ctx = { session, manifest, replay, settings, live, openSettings: () => setDrawer(true), go, catchUp, reset, setup, dispatch };
+  // Claude only watches and learns until the owner has approved its house rules.
+  const step: Step = progress.reviewed ? state.area.step : "watching";
+  const paused = setup.week7.paused;
+  const note = demoNote(view, live);
 
   return (
     <Demo.Provider value={ctx}>
@@ -129,10 +161,10 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
           Claude Operator
         </span>
         <span className="pill">Concept<span className="long"> prototype, not an Anthropic product</span></span>
-        <span className="mode">{live ? `Live: ${settings.model}` : "Playing back a recorded run"}</span>
+        <span className="mode">{live ? `Using your API key, ${settings.model}` : ""}</span>
         <div className="actions">
           <button className="btn quiet small" onClick={() => setDrawer(true)}>Settings</button>
-          <button className="btn quiet small" onClick={() => { setGeneration((g) => g + 1); dispatch({ type: "reset" }); setView("connect"); }} disabled={state.busy !== null}>
+          <button className="btn quiet small" onClick={reset} disabled={state.busy !== null}>
             Reset<span className="long"> demo</span>
           </button>
         </div>
@@ -141,36 +173,53 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
         <aside className="spine">
           <div className="brand">
             <strong>{COMPANY.name}</strong>
-            <span>{hasArea ? COMPANY.area : `${COMPANY.headcount} people, setting up Claude Operator`}</span>
-            {hasArea && <span>Owner: {COMPANY.owner.split(",")[0]}</span>}
+            <span>{COMPANY.headcount} people</span>
           </div>
-          <nav aria-label="Steps">
-            {GROUPS.map((g) => (
-              <div key={g.name} className="nav-group">
-                <div className="nav-label">
-                  <span>{g.name}</span>
-                  <span>{g.simulated ? "simulated" : "real Claude answers"}</span>
-                </div>
-                <ol className="steps">
-                  {g.views.map((v) => <NavButton key={v.id} item={v} n={ORDER.indexOf(v.id) + 1} current={view === v.id} onClick={() => setView(v.id)} />)}
-                </ol>
-              </div>
-            ))}
-            <ol className="steps">
-              <NavButton item={{ id: "calls", title: "AI cost", sub: "What each step used" }} current={view === "calls"} onClick={() => setView("calls")} />
-            </ol>
-          </nav>
-          {hasArea && <div>
-            <div className="ladder-label">How much Claude does</div>
-            <div className="ladder">
-              {(["watching", "drafts", "handles", "off_limits"] as Step[]).map((s) => (
-                <div key={s} className={`rung${state.area.step === s ? " here" : ""}${trialStep === s ? " trial" : ""}${s === "off_limits" ? " off" : ""}`}>
-                  <span>{STEP_LABELS[s]}</span>
-                  {trialStep === s ? <span>on trial</span> : s === "handles" && <span>up to ${state.area.amountLimitUsd}</span>}
+          <button className="btn quiet nav-toggle" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+            <span>{view === "calls" ? "AI cost" : `Step ${stepNumber(view)} of ${ORDER.length}: ${stepTitle(view)}`}</span>
+            <span className="muted">{menu ? "Close" : "All steps"}</span>
+          </button>
+          <div className={menu ? "nav-body open" : "nav-body"}>
+            <nav aria-label="Steps">
+              {GROUPS.map((g) => (
+                <div key={g.id} className="nav-group">
+                  <div className="nav-label">
+                    <span>{g.name}{g.id === "job" && setup.accepted ? ": failed payments" : ""}</span>
+                  </div>
+                  <ol className="steps">
+                    {g.views.map((v) => (
+                      <NavButton
+                        key={v.id}
+                        item={v}
+                        n={stepNumber(v.id)}
+                        current={view === v.id}
+                        done={stepDone(v.id, progress)}
+                        later={prerequisite(v.id, progress) !== null}
+                        onClick={() => go(v.id)}
+                      />
+                    ))}
+                  </ol>
                 </div>
               ))}
-            </div>
-          </div>}
+            </nav>
+            {setup.accepted && (
+              <div className="job">
+                <div className="nav-label"><span>What Claude can do now</span></div>
+                <div className="ladder">
+                  {CLIMB.map((s) => (
+                    <div key={s} className={`rung${step === s && !paused ? " here" : ""}${earned && !trialRun && s === "handles" ? " trial" : ""}`}>
+                      <span>{STEP_LABELS[s]}</span>
+                      {s === "handles" && <span>{earned && !trialRun ? "up next" : `up to ${dollars(state.area.amountLimitUsd)}`}</span>}
+                    </div>
+                  ))}
+                </div>
+                <p className="small muted">{paused ? "Paused. Your team is handling these." : `${COMPANY.owner.split(",")[0]} is in charge of this job.`}</p>
+              </div>
+            )}
+            <ol className="steps aside">
+              <NavButton item={{ id: "calls", title: "AI cost", sub: "What Claude's work costs" }} current={view === "calls"} onClick={() => go("calls")} />
+            </ol>
+          </div>
         </aside>
         <main>
           {state.busy && (
@@ -180,13 +229,16 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
             </div>
           )}
           {state.error && <div className="notice stop" role="alert" style={{ marginBottom: 20 }}>{state.error}</div>}
-          {group?.simulated && (
+          {gate && <Gate view={view} gate={gate} />}
+          {open && note && (
             <p className="sim-bar">
-              <strong>This is a demo.</strong> {view === "week7" || view === "next"
-                ? "This page shows how it could look later, with made-up results."
-                : "Nothing here connects to a real account, and the company is made up."}
+              {note}{" "}
+              {view === "connect" && !progress.signed && (
+                <button className="link" onClick={() => { void catchUp("history"); go("history"); }}>Skip setup and see Claude work</button>
+              )}
             </p>
           )}
+          {open && <>
           {view === "connect" && <ConnectView />}
           {view === "audit" && <AuditView />}
           {view === "company" && <CompanyView />}
@@ -199,6 +251,7 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
           {view === "promotion" && <PromotionView />}
           {view === "trial" && <TrialView />}
           {view === "calls" && <CallsView />}
+          </>}
         </main>
       </div>
       {drawer && <SettingsDrawer settings={settings} onSave={applySettings} onClose={() => setDrawer(false)} />}
@@ -206,11 +259,36 @@ function Loaded({ replay, manifest }: { replay: ReplayClient; manifest: ReplayMa
   );
 }
 
-function NavButton({ item, n, current, onClick }: { item: NavItem; n?: number; current: boolean; onClick: () => void }) {
+/** One line on every step that says what is made up and what is real. */
+function demoNote(view: ViewId, live: boolean): string | null {
+  switch (view) {
+    case "calls":
+      return null;
+    case "connect": case "audit": case "company": case "start": case "plan":
+      return "This is a demo. Nothing connects to a real account, and the company is made up.";
+    case "history":
+      return "Fernhill's records are made up. From the next step to the trial week, Claude's answers are real.";
+    case "rules": case "promotion": case "trial":
+      return `The company is made up, but these are Claude's real answers${live ? "." : ", recorded earlier."}`;
+    case "week7": case "next":
+      return "This page is a preview of a few weeks later, with made-up results.";
+  }
+}
+
+function viewFromUrl(): ViewId {
+  const id = location.hash.slice(1);
+  return isView(id) ? id : "connect";
+}
+
+function NavButton({ item, n, current, done = false, later = false, onClick }: { item: StepItem; n?: number; current: boolean; done?: boolean; later?: boolean; onClick: () => void }) {
   return (
     <li>
-      <button aria-current={current ? "step" : undefined} onClick={onClick}>
-        <span className="n">{n}</span>
+      <button aria-current={current ? "step" : undefined} className={later && !current ? "later" : undefined} onClick={onClick}>
+        <span className="n">
+          {done ? (
+            <svg viewBox="0 0 16 16" role="img" aria-label="Done"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          ) : n}
+        </span>
         <span>
           {item.title}
           {current && <small>{item.sub}</small>}

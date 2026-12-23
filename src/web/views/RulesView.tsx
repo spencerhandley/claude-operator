@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MIN_CITED_CASES, evidenceIsClean, type RuleEvidence } from "../../core/evidence";
 import { ACTION_CODES, type ReviewedRule } from "../../core/types";
 import { ACTION_SHORT, isActionCode } from "../../core/actions";
 import { useDemo } from "../context";
 import { int, usd } from "../format";
 import { Inspect } from "../Inspect";
-import { ACTION_PLAIN, plainRule, recordedPlainRule } from "../plain";
+import { ACTION_PLAIN, listOf, plainRule, recordedPlainRule } from "../plain";
 
 export function RulesView() {
   const { session, state, live, manifest, replay, go, openSettings } = useDemo();
@@ -29,6 +29,8 @@ export function RulesView() {
       const r = state.reviews.find((x) => x.rule.id === id);
       return r?.verdict === "pending" && recordedPlainRule(r.rule) !== null;
     });
+  const askedTitles = listOf(state.reviews.filter((r) => asked.includes(r.rule.id)).map((r) => `“${plainRule(r.rule).title}”`));
+  const [reopen, setReopen] = useState(0);
   const answer = () => {
     for (const [id, r] of Object.entries(script?.review ?? {})) session.review(id, r.verdict, r.note, r.edit);
   };
@@ -64,11 +66,11 @@ export function RulesView() {
               <h2>Claude has one question</h2>
               <p>
                 When a payment keeps failing, your team is more careful with long-time customers. Claude thinks that means two years or more, but no
-                past payment falls right on that line. Is two years right?
+                past payment falls right on that line. Is two years right? It affects two rules below: {askedTitles}.
               </p>
               <div className="actions">
                 <button className="btn" onClick={answer}>Yes, two years</button>
-                <span className="small muted">If not, change those two rules below.</span>
+                <button className="btn quiet" onClick={() => setReopen(reopen + 1)}>No, let me change it</button>
               </div>
             </section>
           )}
@@ -76,7 +78,7 @@ export function RulesView() {
           <section>
             <ol className="rules">
               {state.reviews.map((r) => (
-                <RuleRow key={r.rule.id} reviewed={r} evidence={state.draft?.evidence[r.rule.id]} />
+                <RuleRow key={r.rule.id} reviewed={r} evidence={state.draft?.evidence[r.rule.id]} openEdit={question && asked.includes(r.rule.id) ? reopen : 0} />
               ))}
             </ol>
           </section>
@@ -124,7 +126,7 @@ export function RulesView() {
 
 const VERDICT_TAG: Record<ReviewedRule["verdict"], string | null> = { pending: null, kept: "Approved", edited: "Approved with your answer", struck: "Removed" };
 
-function RuleRow({ reviewed, evidence }: { reviewed: ReviewedRule; evidence: RuleEvidence | undefined }) {
+function RuleRow({ reviewed, evidence, openEdit }: { reviewed: ReviewedRule; evidence: RuleEvidence | undefined; openEdit: number }) {
   const { session } = useDemo();
   const { rule, verdict, note } = reviewed;
   const plain = plainRule(rule);
@@ -142,9 +144,15 @@ function RuleRow({ reviewed, evidence }: { reviewed: ReviewedRule; evidence: Rul
     setWhy(note ?? "");
     setEditing(true);
   };
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!openEdit) return;
+    setEditing(true);
+    row.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [openEdit]);
 
   return (
-    <li className={`rule${verdict === "struck" ? " struck" : ""}`}>
+    <li ref={row} className={`rule${verdict === "struck" ? " struck" : ""}`}>
       <div>
         <div className="body">
           <h3>{plain.title}</h3>
@@ -168,6 +176,7 @@ function RuleRow({ reviewed, evidence }: { reviewed: ReviewedRule; evidence: Rul
             <div className="actions">
               <button className="btn small" onClick={() => { session.review(rule.id, "edited", why, { when, then }); setEditing(false); }}>Save</button>
               <button className="btn quiet small" onClick={() => setEditing(false)}>Cancel</button>
+              <button className="btn quiet small" onClick={() => { session.review(rule.id, "struck"); setEditing(false); }}>Remove this rule</button>
             </div>
           </div>
         )}
@@ -196,11 +205,10 @@ function RuleRow({ reviewed, evidence }: { reviewed: ReviewedRule; evidence: Rul
       </div>
       <div className="actions" role="group" aria-label={plain.title}>
         <button className="btn quiet small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Details"}</button>
-        {verdict !== "struck" && <button className="btn quiet small" onClick={startEdit} disabled={editing}>Change</button>}
         {verdict === "struck" ? (
           <button className="btn quiet small" onClick={() => session.review(rule.id, "pending")}>Put back</button>
         ) : (
-          <button className="btn quiet small" onClick={() => session.review(rule.id, "struck")}>Remove</button>
+          <button className="btn quiet small" onClick={startEdit} disabled={editing}>Change</button>
         )}
       </div>
     </li>

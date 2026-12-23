@@ -1,22 +1,29 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CONNECTORS, KEPT_OUT, type Connector } from "../../onboarding/company";
 import { useDemo } from "../context";
 import { canAudit } from "../setup";
 import { int } from "../format";
+import { listOf } from "../plain";
 
 const CONNECT_MS = 900;
 
 export function ConnectView() {
   const { setup, dispatch, go } = useDemo();
-  const [open, setOpen] = useState<Connector["id"] | null>(null);
-  const next = CONNECTORS.find((c) => !setup.connected.includes(c.id));
+  const [chosen, setChosen] = useState<Connector["id"] | null>(null);
+  const card = useRef<HTMLElement>(null);
+  const left = CONNECTORS.filter((c) => !setup.connected.includes(c.id));
+  const next = left.find((c) => c.id === chosen) ?? left[0];
   const ready = canAudit(setup);
-  const requiredLeft = CONNECTORS.filter((c) => c.required && !setup.connected.includes(c.id)).length;
+  const needed = left.filter((c) => c.required && c.id !== next?.id).map((c) => c.name);
+  const busy = setup.connecting !== null;
 
   const allow = (c: Connector) => {
     dispatch({ type: "connecting", id: c.id });
-    setOpen(null);
     setTimeout(() => dispatch({ type: "connected", id: c.id }), CONNECT_MS);
+  };
+  const choose = (c: Connector) => {
+    setChosen(c.id);
+    card.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
 
   return (
@@ -29,22 +36,26 @@ export function ConnectView() {
         </p>
       </header>
 
-      <section className="guide" aria-live="polite">
+      <section className="guide" aria-live="polite" ref={card}>
         {next ? (
           <>
             <h2>{setup.connected.length === 0 ? `Start with ${next.name}` : `Next, ${next.name}`}</h2>
             <p>{next.ask}</p>
+            <dl className="access">
+              <dt>Claude will see</dt><dd>{next.reads}</dd>
+              <dt>It won't see</dt><dd>{next.leavesAlone}</dd>
+            </dl>
             <div className="actions">
-              <button className="btn" onClick={() => setOpen(next.id)} disabled={setup.connecting !== null || open === next.id}>
-                Connect {next.name}
-              </button>
-              {ready && <button className="btn quiet" onClick={() => go("audit")} disabled={setup.connecting !== null}>Continue with these {setup.connected.length}</button>}
-              <button className="btn quiet" onClick={() => { setOpen(null); dispatch({ type: "connect_all" }); }}>Connect all {CONNECTORS.length}</button>
+              <button className="btn" onClick={() => allow(next)} disabled={busy}>{setup.connecting === next.id ? "Connecting…" : `Connect ${next.name}`}</button>
+              {ready && <button className="btn quiet" onClick={() => go("audit")} disabled={busy}>Continue with these {setup.connected.length}</button>}
+              <button className="btn quiet" onClick={() => dispatch({ type: "connect_all" })}>Connect {setup.connected.length === 0 ? `all ${CONNECTORS.length}` : "the rest"}</button>
             </div>
             <p className="small muted">
               {ready
-                ? "That's enough to start. Each tool you add lets Claude see more of the company."
-                : `Claude needs ${requiredLeft} more ${requiredLeft === 1 ? "tool" : "tools"} to get started. The rest are optional.`}
+                ? "You have enough to continue. Each tool you add lets Claude see more of the company."
+                : needed.length > 0
+                  ? `Claude also needs ${listOf(needed)}. Everything else is optional.`
+                  : "This is the last one Claude needs. Everything else is optional."}
             </p>
           </>
         ) : (
@@ -71,25 +82,13 @@ export function ConnectView() {
                   </div>
                   <span className="small">{on ? c.found : pending ? "Connecting…" : ""}</span>
                   {on ? (
-                    <button className="btn quiet small" onClick={() => dispatch({ type: "disconnect", id: c.id })} disabled={setup.connecting !== null} aria-label={`Disconnect ${c.name}`}>Disconnect</button>
+                    <button className="btn quiet small" onClick={() => dispatch({ type: "disconnect", id: c.id })} disabled={busy} aria-label={`Disconnect ${c.name}`}>Disconnect</button>
                   ) : (
-                    <button className="btn quiet small" onClick={() => setOpen(open === c.id ? null : c.id)} disabled={setup.connecting !== null} aria-expanded={open === c.id} aria-label={`Connect ${c.name}`}>Connect</button>
+                    c.id === next?.id ? <span className="small muted up-next">{pending ? "" : "Up next"}</span> : (
+                    <button className="btn quiet small" onClick={() => choose(c)} disabled={busy} aria-label={`Choose ${c.name}`}>Connect</button>
+                  )
                   )}
                 </div>
-                {open === c.id && (
-                  <div className="consent">
-                    <dl>
-                      <dt>Claude will see</dt><dd>{c.reads}</dd>
-                      <dt>It won't see</dt><dd>{c.leavesAlone}</dd>
-                      <dt>Access</dt><dd>Look only. You can remove it at any time.</dd>
-                    </dl>
-                    <div className="actions">
-                      <button className="btn small" onClick={() => allow(c)}>Allow Claude to look</button>
-                      <button className="btn quiet small" onClick={() => setOpen(null)}>Cancel</button>
-                      <span className="small muted">This is a demo, so no real sign-in opens.</span>
-                    </div>
-                  </div>
-                )}
               </li>
             );
           })}
@@ -97,13 +96,10 @@ export function ConnectView() {
       </section>
 
       <section>
-        <div className="section-head"><h2>Private unless you say otherwise</h2></div>
-        <p>{KEPT_OUT.map((k, i) => (i === 0 || k.startsWith("HR") ? k : k.charAt(0).toLowerCase() + k.slice(1))).join(", ")}. Everyone on your team can see what Claude read about their work, and correct it.</p>
-      </section>
-
-      <section>
-        <p className="small muted">
-          Here for the working prototype? <button className="btn quiet small" onClick={() => go("history")}>Skip to step 6</button>
+        <h2>What Claude leaves out</h2>
+        <p style={{ marginTop: 8 }}>
+          It doesn't read {listOf(KEPT_OUT.map((k) => (k.startsWith("HR") ? k : k.charAt(0).toLowerCase() + k.slice(1))))}. Everyone on your team can
+          see what Claude read about their work, and correct it.
         </p>
       </section>
       <span className="sr-only" role="status">{int(setup.connected.length)} connected</span>

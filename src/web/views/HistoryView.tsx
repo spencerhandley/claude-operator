@@ -1,5 +1,5 @@
 import { ACTION_SHORT } from "../../core/actions";
-import { COMPANY, HISTORY_MONTHS, TRAINING_MONTHS } from "../../data/fernhill";
+import { HISTORY_MONTHS, TRAINING_MONTHS } from "../../data/fernhill";
 import { HistoryChart } from "../charts";
 import { useDemo } from "../context";
 import { int } from "../format";
@@ -46,7 +46,6 @@ export function HistoryView() {
 
       <section className="actions">
         <button className="btn" onClick={() => go("rules")}>See what Claude learned</button>
-        <span className="small muted">{COMPANY.name} is a made-up company. From here to the trial week, Claude's answers are real.</span>
       </section>
 
       <Inspect label="Inspect the records">

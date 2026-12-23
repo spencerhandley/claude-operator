@@ -1,6 +1,6 @@
-# Claude Operator: the Fernhill demo
+# Claude Operator
 
-A working prototype of the promotion ladder from the Claude Operator take-home. Claude learns a billing team's house rules from its history, gets tested on months it has never seen, and runs a trial week behind a policy gateway. Every model decision in steps 6 to 9 comes from real model calls, recorded so the demo runs without a key. The setup before them and the week 7 screens after them are simulated, and each one says so.
+A working prototype of the promotion ladder from the Claude Operator take-home. Claude learns a billing team's house rules from its history, gets tested on months it has never seen, and runs a trial week behind a policy gateway. Every model decision in steps 7 to 9 comes from real model calls, recorded so the demo runs without a key. The setup before them and the week 7 pages after them are simulated, and each one says so.
 
 Hosted: https://claude-operator-nine.vercel.app
 
@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open the printed URL. With no key, every step replays a recorded run. To run live, open Settings and paste an Anthropic API key. It stays in that tab's session storage and goes only to `api.anthropic.com`, straight from the browser. With "Reuse a recorded answer" on (the default), an identical request still comes from the recording, so you pay only for what you changed.
+Open the printed URL. With no key, every step replays a recorded run. To run live, open Settings and paste an Anthropic API key. It stays in that tab's session storage and goes only to `api.anthropic.com`, straight from the browser. With "Use the recorded answer" on (the default), an identical request still comes from the recording, so you pay only for what you changed.
 
 Other scripts:
 
@@ -27,29 +27,29 @@ Other scripts:
 
 Fernhill is a fictional 240-person software company. Its billing team has 18 months of failed payments on record (2,105 cases), each with what the team did: retry in 1, 3 or 5 days, send one of three emails, pause collection, or hand it to a person.
 
-Every page is written for an owner who has never used an AI agent. It gives a plain answer and one main button, and an Inspect button opens the evidence behind it.
+Every page is written for an owner who has never used an AI agent. It gives a plain answer and one main button, and an Inspect button opens the evidence behind it. Opening a step early shows what has to come first, with a button that fills in the earlier steps from the recording. Each step has its own URL (`#rules`, `#trial` and so on).
 
-Set up (simulated)
+Your company (simulated)
 
 1. Connect your tools. Claude suggests which of eight to connect next and shows what it would see. Three are needed to start. Nothing contacts a real account.
-2. Look around. A playback of Claude reading the tools, checking security, following work across systems and adding up the hours. Inspect shows the full log.
-3. Where time goes. Hours split by what Claude could handle, what it could draft, what stays with people and what to stop, plus the security gaps to fix soon. Inspect breaks this down by team.
+2. Look around. Starts by itself. A playback of Claude reading the tools, checking security, following work across systems and adding up the hours. Inspect shows the full log.
+3. Where time goes. Hours split by what Claude could handle, what it could draft, what stays with people and what to stop, plus the security gaps to fix soon, with a button that sends them to engineering. Inspect breaks this down by team.
 4. Where to start. Failed payments, with three reasons. Inspect shows every job scored on four checks. The scoring is real code in `src/onboarding/recommend.ts`.
-5. Set your limits. Goals, a dollar limit, a pass mark and two signatures. The limits chosen here are enforced in steps 8 and 9.
+5. Set your limits. A dollar limit, a pass mark and one signature, which sends the plan to the CEO to approve. This step is simulated too. The limits chosen here are enforced in steps 8 and 9.
 
-Teach and test (real Claude answers)
+First job: failed payments (steps 7 to 9 are real Claude answers)
 
-6. Past payments. Months 1 to 15 are training. Months 16 to 18 (404 cases) sit in a sealed vault.
+6. Past work. Months 1 to 15 are training. Months 16 to 18 (404 cases) sit in a sealed vault.
 7. House rules. Claude reads the 1,701 training cases in one call and drafts the rules the team was following, each citing at least three training cases. The page shows them in everyday words, asks the owner the one question the history couldn't settle, and lets them change or remove any rule. Details shows a rule's exact wording and its cases. The everyday wording is display only (`src/web/plain.ts`), and a test checks that it covers every recorded rule.
 8. Is it ready? The promotion test. The vault opens once. Claude decides every sealed case 16 times with the reviewed rules. The page tells the owner what a typical month would look like and what happens when Claude gets one wrong. Inspect opens pass^1, pass^16, the Wilson lower bound on pass^16 against the owner's bar, and the pass^k curve next to pass@k. The slice then retires.
-9. Trial week. 36 new cases go through the gateway. Inside the limits, actions run; above the amount limit they wait for approval; disputes and enterprise accounts hit hard rules. The page shows what Claude did alone, what needs a yes and one question. The owner's answer becomes a proposed rule, and the practice suite reruns without touching the sealed months. Inspect has the gateway log, where any decision can be undone or changed.
+9. Trial week. 36 new cases go through the gateway. Inside the limits, actions run; above the amount limit they wait for approval; disputes and enterprise accounts hit hard rules. It starts from the button at the end of step 8. The trial is held until the billing gap from step 3 has gone to engineering. The page shows what Claude did alone (with undo), what needs a yes and one question. The owner's answer becomes a proposed rule, and the practice suite reruns without touching the sealed months. Inspect has the gateway log, where any decision can be undone or changed.
 
-Up and running (simulated)
+After the trial (simulated)
 
 10. Monday update. Claude's weekly message, two questions for the owner, and a holdout result that is still too small to call.
 11. What's next. The checks run again. Settling the refund rule in step 10 is what makes refunds ready.
 
-AI cost lists every model call with its tokens, list-price cost and model time. The first screen has a button that skips to step 6.
+AI cost lists every model call with its tokens, list-price cost and model time. The first page has a link that skips setup and opens step 6.
 
 The recorded run uses `claude-opus-5-5`: high effort to draft rules, low effort to apply them, medium to turn a correction into a rule.
 

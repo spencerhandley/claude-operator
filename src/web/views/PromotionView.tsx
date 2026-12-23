@@ -8,6 +8,7 @@ import { pct, usd } from "../format";
 import { PassCurve } from "../charts";
 import { Inspect } from "../Inspect";
 import { CasePeek } from "./RulesView";
+import { useTrialStart } from "../useTrialStart";
 
 /** Months the test covers: the sealed part of the history. */
 const TEST_MONTHS = HISTORY_MONTHS - TRAINING_MONTHS;
@@ -24,8 +25,6 @@ function BeforeTest() {
   const calls = session.plannedCalls().promotion;
   const perCall = replay.averageCostUsd("promotion_test", state.config.model);
   const sealed = state.vault[0];
-  const pending = state.reviews.some((r) => r.verdict === "pending");
-  const ready = state.reviews.length > 0 && !pending;
 
   return (
     <>
@@ -38,21 +37,16 @@ function BeforeTest() {
       </header>
 
       <section>
-        {!ready && (
-          <p className="notice">
-            Claude needs your house rules before it can take the test. <button className="btn quiet small" onClick={() => go("rules")}>Go to house rules</button>
-          </p>
-        )}
-        {ready && fit.blocked && (
+        {fit.blocked && (
           <p className="notice">
             You changed the rules, and this demo only has a recorded test of the original ones. Go back to use those, or add an API key to test yours.{" "}
             <button className="btn quiet small" onClick={() => go("rules")}>Back to house rules</button> <button className="btn quiet small" onClick={openSettings}>Add a key</button>
           </p>
         )}
-        {ready && sealed?.retired && (
+        {sealed?.retired && (
           <p className="notice seal">These months have already been used for a test. Reset the demo to start over.</p>
         )}
-        {ready && !fit.blocked && !sealed?.retired && (
+        {!fit.blocked && !sealed?.retired && (
           <div className="actions">
             <button className="btn" onClick={() => void session.promotionTest(k)} disabled={state.busy !== null}>Test Claude on past payments</button>
             {live && !fit.matches && perCall !== null && <span className="small muted">Costs about {usd(perCall * calls)} on your API key.</span>}
@@ -87,6 +81,7 @@ function Method({ k }: { k: number }) {
 
 function Results() {
   const { session, state, go } = useDemo();
+  const trial = useTrialStart();
   const p = state.promotion;
   const [bar, setBar] = useState(state.area.bar);
   const outcome = session.promotionOutcome(bar);
@@ -146,7 +141,14 @@ function Results() {
 
       {earns && (
         <section className="actions">
-          <button className="btn" onClick={() => go("trial")}>Start the trial week</button>
+          {state.trial ? (
+            <button className="btn" onClick={() => go("trial")}>See the trial week</button>
+          ) : (
+            <>
+              <button className="btn" onClick={() => { go("trial"); if (trial.ready) trial.start(); }}>Start the trial week</button>
+              <span className="small muted">{trial.cost ?? `${state.dataset.trial} new payments. Claude acts alone only up to ${limit}.`}</span>
+            </>
+          )}
         </section>
       )}
 

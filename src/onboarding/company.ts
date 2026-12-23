@@ -27,14 +27,14 @@ export interface Connector {
 export const CONNECTORS: readonly Connector[] = [
   {
     id: "stripe", name: "Stripe", kind: "Billing", required: true,
-    ask: "Start with billing. It records what happened to every invoice, so it's the easiest place to check Claude's work against your team's.",
+    ask: "It records what happened to every invoice, so it's the easiest place to check Claude's work against your team's.",
     reads: "Invoices, payments, refunds and account settings",
     leavesAlone: "Card numbers and bank details",
     records: 61_480, found: "61,480 invoices, 2,105 of them failed at least once",
   },
   {
     id: "zendesk", name: "Zendesk", kind: "Support tickets", required: true,
-    ask: "Tickets come next. They show what customers said and which person stepped in when billing went wrong.",
+    ask: "Tickets show what customers said and which person stepped in when billing went wrong.",
     reads: "Customer questions, your saved replies and who answered",
     leavesAlone: "Attachments and private staff notes",
     records: 52_900, found: "52,900 tickets over 18 months",
@@ -76,7 +76,7 @@ export const CONNECTORS: readonly Connector[] = [
   },
   {
     id: "snowflake", name: "Snowflake", kind: "Company reports", required: false,
-    ask: "This one is last. Claude uses it to check its numbers against your own reports.",
+    ask: "Claude uses this to check its numbers against your own reports.",
     reads: "Report names, totals and schedules",
     leavesAlone: "Anything marked as customer data",
     records: 212, found: "212 data tables, 38 regular reports",
@@ -288,15 +288,6 @@ export function auditEvents(connected: ReadonlySet<ConnectorId>): AuditEvent[] {
     { stage: "score", text: `Comparing ${areas.length} kinds of work to find a safe place to start` },
   ];
 }
-
-export const GOALS = [
-  { id: "recover", name: "Recover more failed payments", now: "Nobody tracks the rate today", fits: true },
-  { id: "keep", name: "Keep more customers at renewal", now: "Renewal rate is 86%", fits: true },
-  { id: "reply", name: "Answer customers within an hour", now: "First reply takes 3 hours", fits: false },
-  { id: "close", name: "Close the books in 4 days", now: "It takes 9 days", fits: false },
-] as const;
-export type GoalId = (typeof GOALS)[number]["id"];
-export const MAX_GOALS = 3;
 
 export const OFF_LIMITS = ["Changing prices", "Closing accounts", "Hiring, pay and firing", "Anything a lawyer signs"] as const;
 

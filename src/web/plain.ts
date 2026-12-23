@@ -161,3 +161,6 @@ export function ruleBehind(reason: string, rules: readonly HouseRule[]): HouseRu
 
 export const dollars = (x: number): string => `$${Math.round(x).toLocaleString("en-US")}`;
 export const whatHappened = (c: PaymentCase): string => `A ${dollars(c.invoice.amountUsd)} payment failed because ${DECLINE_PLAIN[c.invoice.declineCode]}`;
+
+/** "Stripe", "Stripe and Zendesk" or "Stripe, Zendesk and Slack". */
+export const listOf = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);

@@ -1,10 +1,9 @@
 import { useEffect } from "react";
 import { auditEvents, CONNECTORS, connectorName, STAGES, WORK_AREAS, type AuditEvent, type ConnectorId } from "../../onboarding/company";
 import { useDemo } from "../context";
-import { auditDone, canAudit, connectedSet } from "../setup";
+import { auditDone, connectedSet } from "../setup";
 import { int } from "../format";
 import { Inspect } from "../Inspect";
-import { Gate } from "./Gate";
 
 const STEP_MS = 480;
 
@@ -22,10 +21,10 @@ export function AuditView() {
     return () => clearInterval(t);
   }, [running, dispatch]);
 
-  if (!canAudit(setup)) {
-    const need = CONNECTORS.filter((c) => c.required && !connected.has(c.id)).map((c) => c.name);
-    return <Gate title="Let Claude look around" need={`Claude needs ${need.join(" and ")} to get started.`} to="connect" action="Connect your tools" />;
-  }
+  // Opening this step is the go-ahead, so it starts by itself.
+  useEffect(() => {
+    if (step === null) dispatch({ type: "audit_start" });
+  }, [step, dispatch]);
 
   const played = events.slice(0, step ?? 0);
   const current = events[Math.min(step ?? 0, events.length - 1)];
@@ -35,29 +34,47 @@ export function AuditView() {
   const found = played.filter((e) => e.stage === "security" && e.source).length;
   const unread = WORK_AREAS.filter((a) => a.needs.some((n) => !connected.has(n)));
 
+  const steps = (
+    <>
+      <section>
+        <ol className="stages">
+          {STAGES.map((s) => {
+            const of = events.filter((e) => e.stage === s.id).length;
+            const at = played.filter((e) => e.stage === s.id).length;
+            const status = at === of ? "Done" : current?.stage === s.id ? "Working" : "Waiting";
+            return <li key={s.id} className={status.toLowerCase()}><strong>{s.name}</strong><span>{status}</span></li>;
+          })}
+        </ol>
+        {running && (
+          <div className="now">
+            <p className="small muted">{current?.text}</p>
+            <button className="btn quiet small" onClick={() => dispatch({ type: "audit_finish" })}>Skip to the end</button>
+          </div>
+        )}
+      </section>
+      <section>
+        <div className="trace-head small muted"><span>Your tools</span><span>Work Claude followed</span></div>
+        <Trace connected={connected} played={played} current={running ? current : undefined} />
+      </section>
+    </>
+  );
+
   return (
     <>
       <header className="page-head">
-        <h1>{done ? "Claude has finished looking around" : running ? "Claude is looking around" : "Let Claude look around your company"}</h1>
+        <h1>{done ? "Claude has finished looking around" : "Claude is looking around"}</h1>
         <p>
           {done
-            ? "Here's what it found. Nothing in your tools was changed."
+            ? "Next, see where your teams' time goes and what Claude could help with."
             : `Claude goes through your ${connected.size} connected tools to see how work gets done, and checks for security gaps on the way. It would take about a week in real life. This demo takes ${Math.round((events.length * STEP_MS) / 1000)} seconds.`}
         </p>
       </header>
-
-      {step === null && (
-        <section className="actions">
-          <button className="btn" onClick={() => dispatch({ type: "audit_start" })}>Start</button>
-          <span className="small muted">Claude only looks. It won't change anything.</span>
-        </section>
-      )}
 
       {done && (
         <section>
           <ul className="expect">
             <li><span className="n">{traced}</span><strong>Kinds of work Claude followed</strong><p>From start to finish, across your tools.</p></li>
-            <li><span className="n">{found}</span><strong>Security gaps to fix</strong><p>You'll see the urgent ones next.</p></li>
+            <li><span className="n">{found}</span><strong>Security gaps to fix</strong><p>The urgent ones are on the next page.</p></li>
             <li><span className="n">0</span><strong>Changes made</strong><p>Claude only looked.</p></li>
           </ul>
         </section>
@@ -70,33 +87,11 @@ export function AuditView() {
         </section>
       )}
 
-      {step !== null && (
-        <>
-          <section>
-            <ol className="stages">
-              {STAGES.map((s) => {
-                const of = events.filter((e) => e.stage === s.id).length;
-                const at = played.filter((e) => e.stage === s.id).length;
-                const status = at === of ? "Done" : current?.stage === s.id ? "Working" : "Waiting";
-                return <li key={s.id} className={status.toLowerCase()}><strong>{s.name}</strong><span>{status}</span></li>;
-              })}
-            </ol>
-            {running && (
-              <div className="now">
-                <p className="small muted">{current?.text}</p>
-                <button className="btn quiet small" onClick={() => dispatch({ type: "audit_finish" })}>Skip to the end</button>
-              </div>
-            )}
-          </section>
-          <section>
-            <div className="trace-head small muted"><span>Your tools</span><span>Work Claude followed</span></div>
-            <Trace connected={connected} played={played} current={running ? current : undefined} />
-          </section>
-        </>
-      )}
+      {!done && steps}
 
       {done && (
         <Inspect label="Inspect everything Claude did">
+          {steps}
           <section>
             <p className="small muted" style={{ marginBottom: 10 }}>
               Claude read {int(records)} records.

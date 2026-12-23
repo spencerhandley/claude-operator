@@ -13,6 +13,9 @@ export interface DemoContext {
   live: boolean;
   openSettings: () => void;
   go: (view: ViewId) => void;
+  /** Complete every step before this one with the recorded answers. */
+  catchUp: (to: ViewId) => Promise<void>;
+  reset: () => void;
   /** The simulated stages: setup before the working steps, week 7 after them. */
   setup: SetupState;
   dispatch: Dispatch<SetupAction>;

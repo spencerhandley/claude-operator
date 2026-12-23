@@ -1,4 +1,4 @@
-import { auditEvents, CONNECTORS, FAILED_PAYMENTS, MAX_GOALS, REFUNDS, WORK_AREAS, type ConnectorId, type GoalId, type WorkArea } from "../onboarding/company";
+import { auditEvents, CONNECTORS, FAILED_PAYMENTS, REFUNDS, WORK_AREAS, type ConnectorId, type WorkArea } from "../onboarding/company";
 import { rankAreas, recommend, type ScoredArea } from "../onboarding/recommend";
 
 /**
@@ -13,7 +13,8 @@ export interface SetupState {
   /** Audit steps played so far. Null before it starts. */
   auditStep: number | null;
   accepted: boolean;
-  goals: GoalId[];
+  /** The owner passed the urgent security gaps to engineering. */
+  gapsSent: boolean;
   bar: number;
   amountLimitUsd: number;
   signed: { owner: boolean; ceo: boolean };
@@ -26,7 +27,7 @@ export const INITIAL_SETUP: SetupState = {
   connecting: null,
   auditStep: null,
   accepted: false,
-  goals: ["recover"],
+  gapsSent: false,
   bar: 0.85,
   amountLimitUsd: 500,
   signed: { owner: false, ceo: false },
@@ -43,7 +44,8 @@ export type SetupAction =
   | { type: "audit_tick" }
   | { type: "audit_finish" }
   | { type: "accept" }
-  | { type: "toggle_goal"; id: GoalId }
+  | { type: "send_gaps" }
+  | { type: "fill"; upTo: number }
   | { type: "set_bar"; bar: number }
   | { type: "set_limit"; usd: number }
   | { type: "sign"; who: "owner" | "ceo" }
@@ -52,8 +54,9 @@ export type SetupAction =
   | { type: "start_refunds" }
   | { type: "reset" };
 
-/** A changed connection makes everything read from it out of date. */
-const stale = (s: SetupState): SetupState => ({ ...s, auditStep: null, accepted: false, signed: { owner: false, ceo: false } });
+/** A changed connection makes the audit out of date. A plan both people signed still stands. */
+const stale = (s: SetupState): SetupState =>
+  planSigned(s) ? { ...s, auditStep: null } : { ...s, auditStep: null, accepted: false, signed: { owner: false, ceo: false } };
 
 export function setupReducer(s: SetupState, a: SetupAction): SetupState {
   switch (a.type) {
@@ -75,14 +78,25 @@ export function setupReducer(s: SetupState, a: SetupAction): SetupState {
       return { ...s, auditStep: auditLength(s) };
     case "accept":
       return { ...s, accepted: true };
-    case "toggle_goal":
-      if (s.goals.includes(a.id)) return { ...s, goals: s.goals.filter((g) => g !== a.id) };
-      return s.goals.length >= MAX_GOALS ? s : { ...s, goals: [...s.goals, a.id] };
+    case "send_gaps":
+      return { ...s, gapsSent: true };
+    case "fill": {
+      // Completes the steps before this one, and keeps whatever the visitor already chose.
+      const connected = canAudit(s) ? s.connected : CONNECTORS.map((c) => c.id);
+      const next = { ...s, connecting: null, connected };
+      if (a.upTo > 2) next.auditStep = auditLength(next);
+      if (a.upTo > 4) next.accepted = true;
+      if (a.upTo > 5) next.signed = { owner: true, ceo: true };
+      if (a.upTo > 8) next.gapsSent = true;
+      return next;
+    }
     case "set_bar":
       return { ...s, bar: a.bar };
     case "set_limit":
       return { ...s, amountLimitUsd: a.usd };
     case "sign":
+      // An approval that arrives after a reset or a reopened plan approves nothing.
+      if (a.who === "ceo" && !s.signed.owner) return s;
       return { ...s, signed: { ...s.signed, [a.who]: true } };
     case "reopen_plan":
       return { ...s, signed: { owner: false, ceo: false } };

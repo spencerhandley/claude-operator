@@ -1,15 +1,13 @@
 import { FAILED_PAYMENTS } from "../../onboarding/company";
 import { recommend } from "../../onboarding/recommend";
 import { useDemo } from "../context";
-import { auditDone, ranking } from "../setup";
+import { ranking } from "../setup";
 import { int } from "../format";
 import { AreaTable } from "./AreaTable";
 import { Inspect } from "../Inspect";
-import { Gate } from "./Gate";
 
 export function StartView() {
   const { session, state, setup, dispatch, go } = useDemo();
-  if (!auditDone(setup)) return <Gate title="Where to start" need="Claude needs to look around before it can suggest a job." to="audit" action="Let Claude look around" />;
 
   const ranked = ranking(setup);
   const pick = recommend(ranked);
@@ -63,8 +61,8 @@ export function StartView() {
             </div>
           </section>
           <section className="actions">
-            <button className="btn" onClick={() => { dispatch({ type: "accept" }); go("plan"); }}>Start with failed payments</button>
-            <span className="small muted">Nothing runs until you approve a plan.</span>
+            <button className="btn" onClick={() => { dispatch({ type: "accept" }); go("plan"); }}>{setup.accepted ? "Continue to your limits" : "Start with failed payments"}</button>
+            <span className="small muted">Next, you decide what Claude can and can't do.</span>
           </section>
         </>
       )}

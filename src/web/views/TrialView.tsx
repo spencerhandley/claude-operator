@@ -2,10 +2,10 @@ import { useState } from "react";
 import { ACTION_CODES, type ActionCode } from "../../core/types";
 import { ACTION_SHORT, CUSTOMER_FACING } from "../../core/actions";
 import type { GatewayEntry } from "../../gateway/gateway";
-import { useDemo, useReplayFit } from "../context";
-import { usd } from "../format";
+import { useDemo } from "../context";
 import { Inspect } from "../Inspect";
 import { ACTION_PLAIN, dollars, plainRule, ruleBehind, whatHappened } from "../plain";
+import { useTrialStart } from "../useTrialStart";
 import { CasePeek } from "./RulesView";
 
 const ROUTING_LABEL: Record<GatewayEntry["routing"]["kind"], string> = {
@@ -19,25 +19,20 @@ const ROUTING_LABEL: Record<GatewayEntry["routing"]["kind"], string> = {
 const SHOWN = 3;
 
 export function TrialView() {
-  const { session, state, live, replay, manifest, go, openSettings } = useDemo();
-  const fit = useReplayFit();
-  const [all, setAll] = useState(false);
-  const outcome = session.promotionOutcome();
+  const { session, state, live, manifest, dispatch, go, openSettings } = useDemo();
+  const start = useTrialStart();
   const trial = state.trial;
   const limit = dollars(state.area.amountLimitUsd);
 
-  if (!outcome || outcome.kind !== "earns_trial") {
-    return (
-      <>
-        <header className="page-head"><h1>Trial week</h1></header>
-        <p className="notice">Claude has to pass the test before its trial week. <button className="btn quiet small" onClick={() => go("promotion")}>Go to the test</button></p>
-      </>
-    );
-  }
-
   if (!trial || trial.entries.length === 0) {
-    const cost = replay.averageCostUsd("trial", state.config.model);
-    const calls = session.plannedCalls().trial;
+    if (state.busy) {
+      return (
+        <header className="page-head">
+          <h1>Claude is working through its first week</h1>
+          <p>It has {state.dataset.trial} new failed payments to handle.</p>
+        </header>
+      );
+    }
     return (
       <>
         <header className="page-head">
@@ -47,10 +42,17 @@ export function TrialView() {
             anything it does.
           </p>
         </header>
+        {start.gapOpen && (
+          <section className="guide">
+            <h2>Close one security gap first</h2>
+            <p>Claude found that someone could send your billing system a fake “payment received” message. Engineering needs to fix that before Claude works on real payments.</p>
+            <div className="actions"><button className="btn" onClick={() => dispatch({ type: "send_gaps" })}>Send it to engineering</button></div>
+          </section>
+        )}
         <section className="actions">
-          <button className="btn" onClick={() => void session.startTrial()} disabled={state.busy !== null || fit.blocked}>Run the trial week</button>
-          {live && !fit.matches && cost !== null && <span className="small muted">Costs about {usd(cost * calls)} on your API key.</span>}
-          {fit.blocked && <button className="btn quiet small" onClick={openSettings}>Add a key to use your own rules</button>}
+          <button className="btn" onClick={start.start} disabled={!start.ready}>Start the trial week</button>
+          {start.cost && <span className="small muted">{start.cost}</span>}
+          {start.blocked && <button className="btn quiet small" onClick={openSettings}>Add a key to use your own rules</button>}
         </section>
       </>
     );
@@ -78,9 +80,9 @@ export function TrialView() {
   const askCase = ask && session.caseById(ask.caseId);
   const demote = session.demotion();
   const cards = [
-    { n: alone.length, title: "Claude handled alone", text: "You can undo any of these." },
+    { n: alone.length, title: "Claude handled alone", text: "Each one is listed below, and you can undo it." },
     { n: waiting.length + approved, title: "Claude asked you first", text: `Payments over ${limit}.${approved > 0 ? ` You've approved ${approved}.` : ""}` },
-    { n: person.length, title: "For you to decide", text: "Claude passed these to you." },
+    { n: person.length, title: "For you to decide", text: "Your team handles these the way it does now." },
   ].filter((c) => c.n > 0);
 
   return (
@@ -89,7 +91,7 @@ export function TrialView() {
         <h1>Claude handled {alone.length} of {trial.entries.length} payments by itself</h1>
         <p>
           {errors === 0
-            ? "Every choice it made was the one your team would have made."
+            ? "Every choice it made, including which ones to pass to you, was the one your team would have made."
             : `${errors} of its ${trial.entries.length} choices differed from what your team would have done.`}{" "}
           {demote ? "That's more than the test predicted, so Claude goes back to asking you every time." : ""}
         </p>
@@ -116,24 +118,20 @@ export function TrialView() {
             <h2>Waiting for your yes</h2>
             {waiting.length > 1 && <button className="btn quiet small" onClick={() => waiting.forEach((e) => session.approve(e.seq))}>Approve all {waiting.length}</button>}
           </div>
-          <ul className="plain-list">
-            {(all ? waiting : waiting.slice(0, SHOWN)).map((e) => {
-              const c = session.caseById(e.caseId);
-              return (
-                <li key={e.seq}>
-                  <div><strong>{e.decision.action ? ACTION_PLAIN[e.decision.action] : "No suggestion"}</strong><p>{c && whatHappened(c)}.</p></div>
-                  <button className="btn quiet small" onClick={() => session.approve(e.seq)}>Approve</button>
-                </li>
-              );
-            })}
-          </ul>
-          {waiting.length > SHOWN && <p style={{ marginTop: 12 }}><button className="btn quiet small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${waiting.length}`}</button></p>}
+          <Decisions entries={waiting} button="Approve" onClick={(e) => session.approve(e.seq)} />
+        </section>
+      )}
+
+      {alone.length > 0 && (
+        <section>
+          <h2>What Claude did by itself</h2>
+          <Decisions entries={alone} button="Undo" onClick={(e) => session.undo(e.seq)} />
         </section>
       )}
 
       {person.length > 0 && (
         <section>
-          <h2>Why Claude passed {person.length} to you</h2>
+          <h2>Why Claude left {person.length} to you</h2>
           <ul className="observations">
             {[...reasons].sort((a, b) => b[1] - a[1]).map(([why, n]) => <li key={why}>{n} because {why}</li>)}
           </ul>
@@ -141,8 +139,7 @@ export function TrialView() {
       )}
 
       <section className="actions">
-        <button className="btn" onClick={() => go("week7")} disabled={state.busy !== null}>See how it looks seven weeks in</button>
-        <span className="small muted">Simulated, starting from these results.</span>
+        <button className={ask && !answered ? "btn quiet" : "btn"} onClick={() => go("week7")} disabled={state.busy !== null}>See how it looks seven weeks in</button>
       </section>
 
       <Inspect label="Inspect every decision">
@@ -166,6 +163,28 @@ export function TrialView() {
           </table>
         </section>
       </Inspect>
+    </>
+  );
+}
+
+/** A short list of Claude's choices with one thing the owner can do to each. */
+function Decisions({ entries, button, onClick }: { entries: GatewayEntry[]; button: string; onClick: (e: GatewayEntry) => void }) {
+  const { session, state } = useDemo();
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      <ul className="plain-list">
+        {(all ? entries : entries.slice(0, SHOWN)).map((e) => {
+          const c = session.caseById(e.caseId);
+          return (
+            <li key={e.seq}>
+              <div><strong>{e.decision.action ? ACTION_PLAIN[e.decision.action] : "No suggestion"}</strong><p>{c && whatHappened(c)}.</p></div>
+              {state.trial?.undone.includes(e.seq) ? <span className="tag undone">Undone</span> : <button className="btn quiet small" onClick={() => onClick(e)}>{button}</button>}
+            </li>
+          );
+        })}
+      </ul>
+      {entries.length > SHOWN && <p style={{ marginTop: 12 }}><button className="btn quiet small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${entries.length}`}</button></p>}
     </>
   );
 }
