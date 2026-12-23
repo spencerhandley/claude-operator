@@ -31,7 +31,7 @@ export function evidenceIsClean(e: RuleEvidence): boolean {
   return e.enoughCited && e.outsideTraining.length === 0;
 }
 
-/** A short, stable fingerprint of a rule set, used to key replays and seeds. */
+/** A stable fingerprint of a rule set, used to tell whether the rules in use are the recorded ones. */
 export function ruleSetKey(rules: readonly HouseRule[]): string {
   return rules.map((r) => `${r.id}|${r.when}|${r.then}`).join("\n");
 }

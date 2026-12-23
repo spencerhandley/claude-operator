@@ -14,7 +14,7 @@ export interface AgentConfig {
 
 export const DEFAULT_AGENT_CONFIG: AgentConfig = {
   model: "claude-opus-5-5",
-  // Drafting rules from 1,600 cases is the hard reasoning step. Applying
+  // Drafting rules from 1,701 cases is the hard reasoning step. Applying
   // written rules to a case is not, and it runs hundreds of times.
   effort: { draft: "high", decide: "low", codify: "medium" },
 };

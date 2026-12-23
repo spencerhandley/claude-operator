@@ -65,8 +65,8 @@ export function HistoryView() {
           </div>
           <HistoryChart months={months} opened={sealed?.retired ?? false} />
           <p className="small muted" style={{ marginTop: 8 }}>
-            The data is synthetic and generated from a seed. About 2% of past cases carry a team mistake and about 2% of customer notes try to
-            instruct the agent, because real history has both. In month 12 the team moved insufficient-funds retries from 3 days to 5.
+            The data is synthetic and generated from a seed. About 2% of past cases carry a team mistake and about 2% have a customer
+            note that tries to instruct the agent, because real history has both. In month 12 the team moved insufficient-funds retries from 3 days to 5.
           </p>
         </section>
 
