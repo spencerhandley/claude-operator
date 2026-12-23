@@ -31,8 +31,8 @@ export function ConnectView() {
       <header className="page-head">
         <h1>Connect the tools you already use</h1>
         <p>
-          Claude looks through them to learn how your company works, then suggests one job to start with. It can look but can't change anything, and
-          you can disconnect at any time.
+          Claude looks through them to learn how your company works, then suggests one job to start with. It can look but can't change
+          anything unless you allow it later, and you can disconnect at any time.
         </p>
       </header>
 
