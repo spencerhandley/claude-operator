@@ -21,7 +21,10 @@ export class AnthropicClient implements ModelClient {
 
   async call(r: ModelRequest, signal?: AbortSignal): Promise<ModelResponse> {
     const started = performance.now();
-    const msg = await this.#client.messages.create(
+    // The SDK refuses a plain request with a reply limit as high as the
+    // drafting step's, so every call streams and waits for the whole message.
+    const { type, schema } = jsonSchemaOutputFormat(r.jsonSchema as never);
+    const stream = this.#client.messages.stream(
       {
         model: r.model,
         max_tokens: r.maxTokens,
@@ -30,10 +33,11 @@ export class AnthropicClient implements ModelClient {
         system: [{ type: "text", text: r.system, cache_control: { type: "ephemeral" } }],
         messages: [{ role: "user", content: r.user }],
         thinking: { type: "adaptive" },
-        output_config: { effort: r.effort, format: jsonSchemaOutputFormat(r.jsonSchema as never) },
+        output_config: { effort: r.effort, format: { type, schema } },
       },
       signal ? { signal } : undefined,
     );
+    const msg = await stream.finalMessage();
     if (msg.stop_reason === "refusal") throw new Error("The model declined this request.");
     if (msg.stop_reason === "max_tokens") throw new Error("The reply hit max_tokens before it finished.");
     const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
